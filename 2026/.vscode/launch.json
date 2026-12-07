@@ -1,0 +1,69 @@
+{
+  "version": "0.2.0",
+  "inputs": [
+    {
+      "id": "task",
+      "type": "pickString",
+      "description": "Which task to run?",
+      "default": "1.0",
+      "options": [
+        "1.0", "1.5",
+        "2.0", "2.5",
+        "3.0", "3.5",
+        "4.0", "4.5",
+        "5.0", "5.5",
+        "6.0", "6.5",
+        "7.0", "7.5"
+      ]
+    },
+    {
+      "id": "text",
+      "type": "promptString",
+      "description": "Inline input text (use \\n for newlines)",
+      "default": "1 2 3"
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Run task (pick)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/aoc",
+      "cwd": "${workspaceFolder}",
+      "args": ["-task", "${input:task}", "-time"]
+    },
+    {
+      "name": "Run task (pick, inline text)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/aoc",
+      "cwd": "${workspaceFolder}",
+      "args": ["-task", "${input:task}", "-text", "${input:text}"]
+    },
+    {
+      "name": "List tasks",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/aoc",
+      "cwd": "${workspaceFolder}",
+      "args": ["-list"]
+    },
+    {
+      "name": "Debug tests in current package",
+      "type": "go",
+      "request": "launch",
+      "mode": "test",
+      "program": "${fileDirname}"
+    },
+    {
+      "name": "Debug all tests",
+      "type": "go",
+      "request": "launch",
+      "mode": "test",
+      "program": "${workspaceFolder}/..."
+    }
+  ]
+}

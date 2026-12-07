@@ -1,0 +1,20 @@
+{
+  "go.toolsManagement.autoUpdate": true,
+  "go.useLanguageServer": true,
+  "go.lintTool": "staticcheck",
+  "go.testFlags": ["-v"],
+  "go.testTimeout": "60s",
+  "go.coverOnSingleTest": true,
+  "[go]": {
+    "editor.formatOnSave": true,
+    "editor.insertSpaces": false,
+    "editor.defaultFormatter": "golang.go",
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    }
+  },
+  "files.eol": "\n",
+  "gopls": {
+    "ui.semanticTokens": true
+  }
+}

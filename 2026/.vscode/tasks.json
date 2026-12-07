@@ -1,0 +1,67 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "task",
+      "type": "pickString",
+      "description": "Which task?",
+      "default": "1.0",
+      "options": [
+        "1.0", "1.5",
+        "2.0", "2.5",
+        "3.0", "3.5",
+        "4.0", "4.5",
+        "5.0", "5.5",
+        "6.0", "6.5",
+        "7.0", "7.5"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "label": "go: test all",
+      "type": "shell",
+      "command": "go test ./...",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": ["$go"]
+    },
+    {
+      "label": "go: test current package",
+      "type": "shell",
+      "command": "go test -v ${fileDirname}",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "problemMatcher": ["$go"]
+    },
+    {
+      "label": "go: build",
+      "type": "shell",
+      "command": "go build ./...",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$go"]
+    },
+    {
+      "label": "go: vet",
+      "type": "shell",
+      "command": "go vet ./...",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$go"]
+    },
+    {
+      "label": "aoc: run task",
+      "type": "shell",
+      "command": "go run ./cmd/aoc -task ${input:task} -time",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "aoc: list tasks",
+      "type": "shell",
+      "command": "go run ./cmd/aoc -list",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}
