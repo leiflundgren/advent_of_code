@@ -5,16 +5,8 @@
       "id": "task",
       "type": "pickString",
       "description": "Which task to run?",
-      "default": "1.0",
-      "options": [
-        "1.0", "1.5",
-        "2.0", "2.5",
-        "3.0", "3.5",
-        "4.0", "4.5",
-        "5.0", "5.5",
-        "6.0", "6.5",
-        "7.0", "7.5"
-      ]
+      "default": "1",
+      "options": ["1", "2", "3", "4", "5", "6", "7"]
     },
     {
       "id": "text",
@@ -31,7 +23,7 @@
       "mode": "debug",
       "program": "${workspaceFolder}/cmd/aoc",
       "cwd": "${workspaceFolder}",
-      "args": ["-task", "${fileDirnameBasename}", "-time"]
+      "args": ["-task", "${fileDirname}", "-time"]
     },
     {
       "name": "Test THIS task (open file)",

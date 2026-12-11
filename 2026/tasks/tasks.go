@@ -3,18 +3,11 @@
 package tasks
 
 import (
-	_ "aoc2026/tasks/task1_0"
-	_ "aoc2026/tasks/task1_5"
-	_ "aoc2026/tasks/task2_0"
-	_ "aoc2026/tasks/task2_5"
-	_ "aoc2026/tasks/task3_0"
-	_ "aoc2026/tasks/task3_5"
-	_ "aoc2026/tasks/task4_0"
-	_ "aoc2026/tasks/task4_5"
-	_ "aoc2026/tasks/task5_0"
-	_ "aoc2026/tasks/task5_5"
-	_ "aoc2026/tasks/task6_0"
-	_ "aoc2026/tasks/task6_5"
-	_ "aoc2026/tasks/task7_0"
-	_ "aoc2026/tasks/task7_5"
+	_ "aoc2026/tasks/task1"
+	_ "aoc2026/tasks/task2"
+	_ "aoc2026/tasks/task3"
+	_ "aoc2026/tasks/task4"
+	_ "aoc2026/tasks/task5"
+	_ "aoc2026/tasks/task6"
+	_ "aoc2026/tasks/task7"
 )

@@ -1,5 +1,8 @@
 // Package task defines what a puzzle solution looks like and keeps a registry
 // of every solution the binary knows about.
+//
+// One task is one Advent of Code day. A day has two parts that share the same
+// input, so a solution answers both at once and returns them as an Answer.
 package task
 
 import (
@@ -12,74 +15,98 @@ import (
 	"aoc2026/internal/stream"
 )
 
-// ID is a task number such as 1.0, 1.5, 2.0 ... Day is the AoC day, Half is
-// false for the ".0" task and true for the ".5" task.
-type ID struct {
-	Day  int
-	Half bool
-}
+// ID is a task number: the Advent of Code day, 1 and up.
+type ID int
 
-// ParseID turns a task id into an ID. It accepts the human form ("1.0",
-// "1.5", "01.5") and the package/folder form ("task1_0", "1_0"), so editor
-// configs can pass the name of the folder the open file lives in.
+// ParseID turns a task id into an ID. It accepts the plain day ("1", "07"),
+// the package/folder form ("task1", "day1"), a path to the task's folder
+// ("tasks/task1", "D:\\repos\\aoc\\2026\\tasks\\task1"), and the older
+// half-task forms ("1.0", "1.5", "task1_0"), which both name the same day now.
+//
+// Taking a whole path is what lets the editor configs pass ${fileDirname} and
+// get the task of whichever file is open.
 func ParseID(s string) (ID, error) {
 	raw := strings.TrimSpace(s)
+
+	// Keep only the last path segment, so a full folder path works.
+	raw = strings.TrimRight(raw, "/\\")
+	if i := strings.LastIndexAny(raw, "/\\"); i >= 0 {
+		raw = raw[i+1:]
+	}
+
 	norm := strings.TrimPrefix(raw, "task")
+	norm = strings.TrimPrefix(norm, "day")
+
+	// Old half-task forms: 1.0, 1.5, 1_0, 1_5 all mean day 1.
 	norm = strings.ReplaceAll(norm, "_", ".")
-
-	day, frac, ok := strings.Cut(norm, ".")
-	if !ok {
-		return ID{}, fmt.Errorf("task %q: expected form <day>.<0|5>, e.g. 1.0, 1.5 or task1_0", s)
+	if day, frac, ok := strings.Cut(norm, "."); ok {
+		if frac != "0" && frac != "5" {
+			return 0, fmt.Errorf("task %q: fraction must be 0 or 5, got %q", s, frac)
+		}
+		norm = day
 	}
-	d, err := strconv.Atoi(day)
+
+	d, err := strconv.Atoi(norm)
 	if err != nil || d < 1 {
-		return ID{}, fmt.Errorf("task %q: bad day part %q", s, day)
+		return 0, fmt.Errorf("task %q: expected a day number, e.g. 1 or task1", s)
 	}
-	switch frac {
-	case "0":
-		return ID{Day: d, Half: false}, nil
-	case "5":
-		return ID{Day: d, Half: true}, nil
-	default:
-		return ID{}, fmt.Errorf("task %q: fraction must be 0 or 5, got %q", s, frac)
-	}
+	return ID(d), nil
 }
 
-func (id ID) String() string {
-	if id.Half {
-		return fmt.Sprintf("%d.5", id.Day)
-	}
-	return fmt.Sprintf("%d.0", id.Day)
-}
+func (id ID) String() string { return strconv.Itoa(int(id)) }
 
 // Dir is the conventional source folder for this task, relative to the
-// module root: tasks/task1_0, tasks/task1_5, ...
-func (id ID) Dir() string {
-	if id.Half {
-		return fmt.Sprintf("tasks/task%d_5", id.Day)
-	}
-	return fmt.Sprintf("tasks/task%d_0", id.Day)
+// module root: tasks/task1, tasks/task2, ...
+func (id ID) Dir() string { return fmt.Sprintf("tasks/task%d", int(id)) }
+
+// Answer holds a day's two results: First is part one, Second is part two.
+type Answer struct {
+	First  string
+	Second string
 }
 
-// sortKey orders 1.0 < 1.5 < 2.0 ...
-func (id ID) sortKey() int {
-	k := id.Day * 2
-	if id.Half {
-		k++
-	}
-	return k
+// String renders the pair the way the CLI prints it.
+func (a Answer) String() string {
+	return fmt.Sprintf("part 1: %s\npart 2: %s", blank(a.First), blank(a.Second))
 }
 
-// Solver is the one thing every task implements: read a Source, return the
-// answer as a string.
+func blank(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// Solver is the one thing every task implements: read a Source, return both
+// answers.
 type Solver interface {
-	Solve(src stream.Source) (string, error)
+	Solve(src stream.Source) (Answer, error)
 }
 
 // SolverFunc lets a plain function satisfy Solver.
-type SolverFunc func(src stream.Source) (string, error)
+type SolverFunc func(src stream.Source) (Answer, error)
 
-func (f SolverFunc) Solve(src stream.Source) (string, error) { return f(src) }
+func (f SolverFunc) Solve(src stream.Source) (Answer, error) { return f(src) }
+
+// PartFunc solves one half of a day.
+type PartFunc func(src stream.Source) (string, error)
+
+// Parts builds a Solver from the two part functions. If part one fails the
+// whole thing fails; if only part two fails, the Answer still carries part
+// one's result alongside the error, so a half-finished day is still useful.
+func Parts(first, second PartFunc) Solver {
+	return SolverFunc(func(src stream.Source) (Answer, error) {
+		one, err := first(src)
+		if err != nil {
+			return Answer{}, fmt.Errorf("part 1: %w", err)
+		}
+		two, err := second(src)
+		if err != nil {
+			return Answer{First: one}, fmt.Errorf("part 2: %w", err)
+		}
+		return Answer{First: one, Second: two}, nil
+	})
+}
 
 // Task is a registered solution.
 type Task struct {
@@ -108,12 +135,18 @@ func Register(id string, title string, solver Solver) {
 	registry[parsed] = &Task{ID: parsed, Title: title, Solver: solver}
 }
 
-// RegisterFunc is Register for a bare function.
-func RegisterFunc(id string, title string, fn func(stream.Source) (string, error)) {
+// RegisterFunc is Register for a bare function answering both parts.
+func RegisterFunc(id string, title string, fn func(stream.Source) (Answer, error)) {
 	Register(id, title, SolverFunc(fn))
 }
 
-// Lookup finds a registered task by its textual id ("1.0").
+// RegisterParts is Register for a day written as two part functions. This is
+// what the task packages use.
+func RegisterParts(id string, title string, first, second PartFunc) {
+	Register(id, title, Parts(first, second))
+}
+
+// Lookup finds a registered task by its textual id ("1").
 func Lookup(id string) (*Task, error) {
 	parsed, err := ParseID(id)
 	if err != nil {
@@ -128,7 +161,7 @@ func Lookup(id string) (*Task, error) {
 	return t, nil
 }
 
-// All returns every registered task in ascending task order.
+// All returns every registered task in ascending day order.
 func All() []*Task {
 	mu.Lock()
 	defer mu.Unlock()
@@ -136,8 +169,6 @@ func All() []*Task {
 	for _, t := range registry {
 		out = append(out, t)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].ID.sortKey() < out[j].ID.sortKey()
-	})
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }

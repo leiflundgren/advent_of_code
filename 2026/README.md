@@ -1,7 +1,10 @@
 # Advent of Code 2026 — Go
 
-One Go module (`aoc2026`) holding all 14 tasks (1.0, 1.5, 2.0 … 7.5), a common
+One Go module (`aoc2026`) holding all 7 tasks (days 1 … 7), a common
 utilities layer, and a single CLI that runs any one of them.
+
+A task is one Advent of Code day. Both of a day's parts share the same input,
+so one task solves both and returns the pair of answers.
 
 ## Layout
 
@@ -12,8 +15,8 @@ utilities layer, and a single CLI that runs any one of them.
   internal/grid/      2D character maps (x,y -> value)
   internal/task/      Solver interface + task registry
   internal/util/      shared parsing / math helpers
-  tasks/task1_0/      one folder per task: solution.go, solution_test.go, input.txt
-  tasks/task1_5/
+  tasks/task1/        one folder per day: solution.go, solution_test.go, input.txt
+  tasks/task2/
   ...
   tasks/tasks.go      blank imports that pull every task into the binary
 ```
@@ -21,23 +24,33 @@ utilities layer, and a single CLI that runs any one of them.
 ## Running
 
 ```sh
-go run ./cmd/aoc -list                  # every registered task
-go run ./cmd/aoc -task 1.0              # reads tasks/task1_0/input.txt
-go run ./cmd/aoc -task 1.0 -time        # also print the elapsed time
-go run ./cmd/aoc -task 1.0 -input x.txt # explicit file
-go run ./cmd/aoc -task 1.0 -text "1 2"  # inline string
-cat x.txt | go run ./cmd/aoc -task 1.0 -input -
+go run ./cmd/aoc -list                # every registered task
+go run ./cmd/aoc -task 1              # reads tasks/task1/input.txt
+go run ./cmd/aoc -task 1 -time        # also print the elapsed time
+go run ./cmd/aoc -task 1 -input x.txt # explicit file
+go run ./cmd/aoc -task 1 -text "1 2"  # inline string
+cat x.txt | go run ./cmd/aoc -task 1 -input -
 ```
 
 Build a real binary with `go build -o aoc.exe ./cmd/aoc`.
 
-`-task` accepts either form: `1.0` or the folder name `task1_0`. The second is
-what the VS Code configs pass, so they can derive the task from the open file.
+It prints both parts:
+
+```
+task 1 (Example: ...) [tasks/task1/input.txt]
+part 1: 186276
+part 2: 7
+```
+
+`-task` accepts the day on its own (`1`) or the folder name (`task1`). The
+second is what the VS Code configs pass, so they can derive the task from the
+open file. The old half-task spellings (`1.0`, `1.5`, `task1_0`) still resolve
+to their day.
 
 ## VS Code
 
 Open the `2026` folder itself as the workspace root. With any file of a task
-open (say `tasks/task3_0/solution.go`), F5 offers:
+open (say `tasks/task3/solution.go`), F5 offers:
 
 | Configuration | Does |
 | --- | --- |
@@ -54,12 +67,12 @@ The same pair exists without the debugger under **Tasks: Run Task** —
 ## Testing
 
 ```sh
-go test ./...                 # everything
-go test ./tasks/task1_0/      # one task
-go test -run TestSolve ./...  # one test
+go test ./...                      # everything
+go test ./tasks/task1/             # one task
+go test -run TestSolveFirst ./...  # one test
 ```
 
-Unsolved tasks ship with a skipped test, so the suite stays green.
+Unsolved parts ship with a skipped test, so the suite stays green.
 
 ## Input sources
 
@@ -113,23 +126,30 @@ fmt.Print(g)                        // or g.Print(os.Stdout), g.Lines()
 
 ## Adding a solution
 
-Each task folder already exists with a stub. Fill in `Solve`, put the puzzle
-sample in the test's `sample` constant, drop the real input in `input.txt`, and
-delete the `t.Skip`.
+Each day's folder already exists with a stub holding both parts. Fill in
+`SolveFirst` and `SolveSecond`, put the puzzle sample in the test's `sample`
+constant, drop the real input in `input.txt`, and delete the `t.Skip`s.
 
 ```go
 func init() {
-	task.RegisterFunc("2.0", "Short title", Solve)
+	task.RegisterParts("2", "Short title", SolveFirst, SolveSecond)
 }
 
-func Solve(src stream.Source) (string, error) {
+func SolveFirst(src stream.Source) (string, error) {
 	lines, err := stream.Lines(src)
 	if err != nil {
 		return "", err
 	}
 	return strconv.Itoa(len(lines)), nil
 }
+
+func SolveSecond(src stream.Source) (string, error) { ... }
 ```
 
+`task.RegisterParts` stitches the two halves into one `Solver` returning a
+`task.Answer{First, Second}`. Part one is run first; if part two is still
+unimplemented, the CLI prints part one's answer and then reports the error, so
+a day in progress stays runnable.
+
 Registration happens in `init`, so a new task is reachable from the CLI as soon
-as its package is listed in `tasks/tasks.go` (all 14 already are).
+as its package is listed in `tasks/tasks.go` (all 7 already are).

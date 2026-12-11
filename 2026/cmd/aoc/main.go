@@ -1,9 +1,9 @@
 // Command aoc runs one Advent of Code task.
 //
-//	aoc -task 1.0                      # reads tasks/task1_0/input.txt
-//	aoc -task 1.0 -input other.txt     # reads a specific file
-//	aoc -task 1.0 -text "1 2 3"        # reads an inline string
-//	cat input.txt | aoc -task 1.0 -    # reads standard input
+//	aoc -task 1                        # reads tasks/task1/input.txt
+//	aoc -task 1 -input other.txt       # reads a specific file
+//	aoc -task 1 -text "1 2 3"          # reads an inline string
+//	cat input.txt | aoc -task 1 -      # reads standard input
 //	aoc -list                          # show every registered task
 package main
 
@@ -29,7 +29,7 @@ func main() {
 
 func run() error {
 	var (
-		id     = flag.String("task", "", "task to run, e.g. 1.0 or 1.5")
+		id     = flag.String("task", "", "task to run: the day number, e.g. 1")
 		input  = flag.String("input", "", "input file (default: <task dir>/input.txt, \"-\" for stdin)")
 		text   = flag.String("text", "", "use this literal string as the input instead of a file")
 		list   = flag.Bool("list", false, "list the registered tasks and exit")
@@ -39,7 +39,7 @@ func run() error {
 
 	if *list {
 		for _, t := range task.All() {
-			fmt.Printf("%-5s %s\n", t.ID, t.Title)
+			fmt.Printf("%-3s %s\n", t.ID, t.Title)
 		}
 		return nil
 	}
@@ -62,13 +62,14 @@ func run() error {
 	start := time.Now()
 	answer, err := t.Solve(src)
 	elapsed := time.Since(start)
-	if err != nil {
-		return fmt.Errorf("task %s: %w", t.ID, err)
-	}
 
+	// A day half-solved still prints what it got before reporting the error.
 	fmt.Printf("task %s (%s) [%s]\n%s\n", t.ID, t.Title, src.Name(), answer)
 	if *timing {
 		fmt.Printf("took %s\n", elapsed)
+	}
+	if err != nil {
+		return fmt.Errorf("task %s: %w", t.ID, err)
 	}
 	return nil
 }
