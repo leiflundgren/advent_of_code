@@ -27,12 +27,19 @@
       "problemMatcher": ["$go"]
     },
     {
-      "label": "go: test current package",
+      "label": "aoc: test THIS task",
       "type": "shell",
       "command": "go test -v ${fileDirname}",
       "options": { "cwd": "${workspaceFolder}" },
       "group": "test",
       "problemMatcher": ["$go"]
+    },
+    {
+      "label": "aoc: run THIS task",
+      "type": "shell",
+      "command": "go run ./cmd/aoc -task ${fileDirnameBasename} -time",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
     },
     {
       "label": "go: build",

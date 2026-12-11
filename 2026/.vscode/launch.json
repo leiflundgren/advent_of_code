@@ -25,7 +25,24 @@
   ],
   "configurations": [
     {
-      "name": "Run task (pick)",
+      "name": "Run THIS task (open file)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/aoc",
+      "cwd": "${workspaceFolder}",
+      "args": ["-task", "${fileDirnameBasename}", "-time"]
+    },
+    {
+      "name": "Test THIS task (open file)",
+      "type": "go",
+      "request": "launch",
+      "mode": "test",
+      "program": "${fileDirname}",
+      "args": ["-test.v"]
+    },
+    {
+      "name": "Run task (pick from list)",
       "type": "go",
       "request": "launch",
       "mode": "debug",
@@ -52,14 +69,7 @@
       "args": ["-list"]
     },
     {
-      "name": "Debug tests in current package",
-      "type": "go",
-      "request": "launch",
-      "mode": "test",
-      "program": "${fileDirname}"
-    },
-    {
-      "name": "Debug all tests",
+      "name": "Test everything",
       "type": "go",
       "request": "launch",
       "mode": "test",

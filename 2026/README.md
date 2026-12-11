@@ -31,6 +31,26 @@ cat x.txt | go run ./cmd/aoc -task 1.0 -input -
 
 Build a real binary with `go build -o aoc.exe ./cmd/aoc`.
 
+`-task` accepts either form: `1.0` or the folder name `task1_0`. The second is
+what the VS Code configs pass, so they can derive the task from the open file.
+
+## VS Code
+
+Open the `2026` folder itself as the workspace root. With any file of a task
+open (say `tasks/task3_0/solution.go`), F5 offers:
+
+| Configuration | Does |
+| --- | --- |
+| Run THIS task (open file) | runs `cmd/aoc` against that task's `input.txt` |
+| Test THIS task (open file) | runs that task's tests, verbose |
+| Run task (pick from list) | same, choosing the id from a dropdown |
+| Run task (pick, inline text) | prompts for literal input instead of a file |
+| List tasks / Test everything | `-list`, and the whole suite |
+
+The same pair exists without the debugger under **Tasks: Run Task** —
+*aoc: run THIS task* and *aoc: test THIS task*. Debugging needs delve:
+`go install github.com/go-delve/delve/cmd/dlv@latest`.
+
 ## Testing
 
 ```sh

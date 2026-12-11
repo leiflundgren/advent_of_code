@@ -19,11 +19,17 @@ type ID struct {
 	Half bool
 }
 
-// ParseID turns "1.0" / "1.5" / "01.5" into an ID.
+// ParseID turns a task id into an ID. It accepts the human form ("1.0",
+// "1.5", "01.5") and the package/folder form ("task1_0", "1_0"), so editor
+// configs can pass the name of the folder the open file lives in.
 func ParseID(s string) (ID, error) {
-	day, frac, ok := strings.Cut(strings.TrimSpace(s), ".")
+	raw := strings.TrimSpace(s)
+	norm := strings.TrimPrefix(raw, "task")
+	norm = strings.ReplaceAll(norm, "_", ".")
+
+	day, frac, ok := strings.Cut(norm, ".")
 	if !ok {
-		return ID{}, fmt.Errorf("task %q: expected form <day>.<0|5>, e.g. 1.0 or 1.5", s)
+		return ID{}, fmt.Errorf("task %q: expected form <day>.<0|5>, e.g. 1.0, 1.5 or task1_0", s)
 	}
 	d, err := strconv.Atoi(day)
 	if err != nil || d < 1 {

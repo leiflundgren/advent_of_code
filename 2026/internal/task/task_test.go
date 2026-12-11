@@ -9,7 +9,11 @@ import (
 )
 
 func TestParseID(t *testing.T) {
-	ok := map[string]string{"1.0": "1.0", "1.5": "1.5", "07.0": "7.0", " 2.5 ": "2.5"}
+	ok := map[string]string{
+		"1.0": "1.0", "1.5": "1.5", "07.0": "7.0", " 2.5 ": "2.5",
+		// folder / package form, as passed by the VS Code launch configs
+		"task1_0": "1.0", "task7_5": "7.5", "3_5": "3.5",
+	}
 	for in, want := range ok {
 		id, err := task.ParseID(in)
 		if err != nil {
@@ -21,7 +25,7 @@ func TestParseID(t *testing.T) {
 		}
 	}
 
-	for _, in := range []string{"", "1", "1.2", "x.0", "0.0", "1.0.0"} {
+	for _, in := range []string{"", "1", "1.2", "x.0", "0.0", "1.0.0", "task", "tasks"} {
 		if _, err := task.ParseID(in); err == nil {
 			t.Errorf("ParseID(%q): expected an error, got nil", in)
 		}
