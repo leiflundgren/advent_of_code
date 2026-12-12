@@ -65,8 +65,8 @@ func TestSolveFirstSample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SolveFirst: %v", err)
 	}
-	if want := "186276"; got != want {
-		t.Errorf("SolveFirst(sample) = %q, want %q", got, want)
+	if want := 186276; got != want {
+		t.Errorf("SolveFirst(sample) = %d, want %d", got, want)
 	}
 }
 
@@ -76,8 +76,8 @@ func TestSolveSecondSample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SolveSecond: %v", err)
 	}
-	if want := "193050"; got != want {
-		t.Errorf("SolveSecond(sample) = %q, want %q", got, want)
+	if want := 193050; got != want {
+		t.Errorf("SolveSecond(sample) = %d, want %d", got, want)
 	}
 }
 

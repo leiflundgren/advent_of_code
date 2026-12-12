@@ -1,16 +1,16 @@
 package task2
 
 import (
+	"slices"
 	"testing"
 
 	"aoc2026/internal/stream"
 )
 
 // sample is the small input from the puzzle description.
-var samples = map[string]string{"roygbv": "11", "vbgyor": "30", "vvvvvv": "35"}
 
 func TestSolveFirstSample(t *testing.T) {
-	t.Skip("task 2 part 1 not implemented yet")
+	var samples = map[string]int{"roygbv": 11, "vbgyor": 30, "vvvvvv": 35}
 
 	for prog, want := range samples {
 		got, err := SolveFirst(stream.FromString(prog))
@@ -18,13 +18,13 @@ func TestSolveFirstSample(t *testing.T) {
 			t.Fatalf("SolveFirst: %v", err)
 		}
 		if got != want {
-			t.Errorf("SolveFirst(sample) = %q, want %q", got, want)
+			t.Errorf("SolveFirst(sample) = %d, want %d", got, want)
 		}
 	}
 }
 
 func TestSolveSecondSample(t *testing.T) {
-	t.Skip("task 2 part 2 not implemented yet")
+	var samples = map[string]int{"vrvbvg": 33, "groovyyoyo": 55, "roygbvroygbvroygbv": 103}
 
 	for prog, want := range samples {
 		got, err := SolveSecond(stream.FromString(prog))
@@ -32,7 +32,7 @@ func TestSolveSecondSample(t *testing.T) {
 			t.Fatalf("SolveSecond: %v", err)
 		}
 		if got != want {
-			t.Errorf("SolveSecond(sample) = %q, want %q", got, want)
+			t.Errorf("SolveSecond(sample) = %d, want %d", got, want)
 		}
 	}
 }
@@ -121,6 +121,92 @@ func TestFindNextPosInvariants(t *testing.T) {
 			if runeAt(got) != target {
 				t.Errorf("FindNextPos(%d, %q) = %d, which shows %q",
 					start, target, got, runeAt(got))
+			}
+		}
+	}
+}
+
+func TestSortProg(t *testing.T) {
+	cases := []struct {
+		name string
+		prog string
+		want string
+	}{
+		{"one of each", "roygbv", "rvbgyo"},
+		{"already in order", "rvbgyo", "rvbgyo"},
+		{"reversed", "oygbvr", "rvbgyo"},
+		{"empty", "", ""},
+		{"single", "g", "g"},
+		{"all the same", "gggg", "gggg"},
+		{"repeats group together", "rrggvv", "rrvvgg"},
+		{"repeats, mixed", "gvrgvr", "rrvvgg"},
+		{"missing lights are simply absent", "oyo", "yoo"},
+		{"last in order lands last", "orrr", "rrro"},
+	}
+
+	for _, c := range cases {
+		if got := SortProg(c.prog, reorder_pattern); got != c.want {
+			t.Errorf("%s: SortProg(%q) = %q, want %q", c.name, c.prog, got, c.want)
+		}
+	}
+}
+
+// The order argument drives everything: sorting by light_pattern itself must
+// group the lights the other way round.
+func TestSortProgHonoursTheOrderGiven(t *testing.T) {
+	if got, want := SortProg("vbgyor", light_pattern), "roygbv"; got != want {
+		t.Errorf("SortProg(_, light_pattern) = %q, want %q", got, want)
+	}
+	if got, want := SortProg("vbgyor", reorder_pattern), "rvbgyo"; got != want {
+		t.Errorf("SortProg(_, reorder_pattern) = %q, want %q", got, want)
+	}
+}
+
+// A character the order says nothing about goes to the end rather than
+// jumping to the front or being dropped.
+func TestSortProgUnknownCharacters(t *testing.T) {
+	if got, want := SortProg("rxv", reorder_pattern), "rvx"; got != want {
+		t.Errorf("SortProg(%q) = %q, want %q", "rxv", got, want)
+	}
+	if got, want := SortProg("zay", reorder_pattern), "yza"; got != want {
+		t.Errorf("SortProg(%q) = %q, want %q", "zay", got, want)
+	}
+}
+
+// Sorting rearranges, it never adds or loses lights.
+func TestSortProgIsAPermutation(t *testing.T) {
+	progs := []string{"roygbv", "rvbgyo", "", "gggg", "rrggvv", "vbgyorvbgyor",
+		"oooooygbvrrrr", "bvrygobvrygo"}
+
+	for _, prog := range progs {
+		got := SortProg(prog, reorder_pattern)
+		if len(got) != len(prog) {
+			t.Errorf("SortProg(%q) = %q, length %d, want %d", prog, got, len(got), len(prog))
+			continue
+		}
+		before, after := []byte(prog), []byte(got)
+		slices.Sort(before)
+		slices.Sort(after)
+		if !slices.Equal(before, after) {
+			t.Errorf("SortProg(%q) = %q, which is not a rearrangement of it", prog, got)
+		}
+	}
+}
+
+// The result must be non-decreasing in rank: that is what "sorted" means here.
+func TestSortProgResultIsOrdered(t *testing.T) {
+	rank := map[rune]int{}
+	for i, c := range reorder_pattern {
+		rank[c] = i
+	}
+
+	for _, prog := range []string{"roygbv", "vbgyorvbgyor", "oooooygbvrrrr", "bvrygo"} {
+		got := SortProg(prog, reorder_pattern)
+		for i := 1; i < len(got); i++ {
+			if rank[rune(got[i-1])] > rank[rune(got[i])] {
+				t.Errorf("SortProg(%q) = %q, out of order at index %d (%q before %q)",
+					prog, got, i, got[i-1], got[i])
+				break
 			}
 		}
 	}

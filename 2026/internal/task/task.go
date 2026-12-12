@@ -88,8 +88,31 @@ type SolverFunc func(src stream.Source) (Answer, error)
 
 func (f SolverFunc) Solve(src stream.Source) (Answer, error) { return f(src) }
 
-// PartFunc solves one half of a day.
+// Result is what a part function may return. A puzzle answer is always
+// pasted into a web page in the end, so whole numbers and text are the whole
+// of it. Floats are left out on purpose: they would make the number of
+// decimals in the printed answer an accident of fmt's defaults.
+type Result interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64 |
+		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~string
+}
+
+// PartFunc solves one half of a day, with the answer already rendered. Task
+// packages rarely name this type: they write a function returning an int or a
+// string and let RegisterParts adapt it.
 type PartFunc func(src stream.Source) (string, error)
+
+// Part adapts a part function returning any Result to a PartFunc. Use it when
+// you need a PartFunc value directly; RegisterParts calls it for you.
+func Part[T Result](fn func(src stream.Source) (T, error)) PartFunc {
+	return func(src stream.Source) (string, error) {
+		v, err := fn(src)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprint(v), nil
+	}
+}
 
 // Parts builds a Solver from the two part functions. If part one fails the
 // whole thing fails; if only part two fails, the Answer still carries part
@@ -142,8 +165,21 @@ func RegisterFunc(id string, title string, fn func(stream.Source) (Answer, error
 
 // RegisterParts is Register for a day written as two part functions. This is
 // what the task packages use.
-func RegisterParts(id string, title string, first, second PartFunc) {
-	Register(id, title, Parts(first, second))
+//
+// The two parts are typed independently, so part one may answer with an int
+// while part two answers with a string. Type inference picks A and B up from
+// the functions themselves, so call sites name no type:
+//
+//	func SolveFirst(src stream.Source) (int, error)    { ... }
+//	func SolveSecond(src stream.Source) (string, error) { ... }
+//
+//	task.RegisterParts("1", "Short title", SolveFirst, SolveSecond)
+func RegisterParts[A, B Result](
+	id string, title string,
+	first func(src stream.Source) (A, error),
+	second func(src stream.Source) (B, error),
+) {
+	Register(id, title, Parts(Part(first), Part(second)))
 }
 
 // Lookup finds a registered task by its textual id ("1").

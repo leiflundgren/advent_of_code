@@ -109,3 +109,62 @@ var errNotYet = errTest("not yet")
 type errTest string
 
 func (e errTest) Error() string { return string(e) }
+
+// A day may answer with an int, a string, or one of each.
+func TestPartsAcceptMixedTypes(t *testing.T) {
+	num := func(stream.Source) (int, error) { return 42, nil }
+	str := func(stream.Source) (string, error) { return "hello", nil }
+
+	got, err := task.Parts(task.Part(num), task.Part(str)).Solve(stream.FromString(""))
+	if err != nil {
+		t.Fatalf("Solve: %v", err)
+	}
+	if got.First != "42" || got.Second != "hello" {
+		t.Errorf("Solve = %+v, want {42 hello}", got)
+	}
+}
+
+// Part renders each Result kind the way the puzzle page expects to be pasted
+// into: plain decimal, no quotes, no Go syntax.
+func TestPartRendering(t *testing.T) {
+	type myInt int // a named type, to exercise the ~int in the constraint
+
+	cases := []struct {
+		name string
+		part task.PartFunc
+		want string
+	}{
+		{"int", task.Part(func(stream.Source) (int, error) { return 186276, nil }), "186276"},
+		{"negative", task.Part(func(stream.Source) (int, error) { return -7, nil }), "-7"},
+		{"zero", task.Part(func(stream.Source) (int, error) { return 0, nil }), "0"},
+		{"int64 big", task.Part(func(stream.Source) (int64, error) { return 1 << 40, nil }), "1099511627776"},
+		{"uint", task.Part(func(stream.Source) (uint, error) { return 9, nil }), "9"},
+		{"named int", task.Part(func(stream.Source) (myInt, error) { return 5, nil }), "5"},
+		{"string", task.Part(func(stream.Source) (string, error) { return "PZBGAC", nil }), "PZBGAC"},
+		{"empty string", task.Part(func(stream.Source) (string, error) { return "", nil }), ""},
+	}
+
+	for _, c := range cases {
+		got, err := c.part(stream.FromString(""))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%s: rendered %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A failing part reports the error and renders nothing, rather than the
+// zero value dressed up as an answer.
+func TestPartDiscardsValueOnError(t *testing.T) {
+	boom := task.Part(func(stream.Source) (int, error) { return 99, errNotYet })
+	got, err := boom(stream.FromString(""))
+	if err == nil {
+		t.Fatal("expected the error through")
+	}
+	if got != "" {
+		t.Errorf("rendered %q on error, want %q", got, "")
+	}
+}

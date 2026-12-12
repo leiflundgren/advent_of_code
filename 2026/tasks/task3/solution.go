@@ -16,23 +16,23 @@ func init() {
 var ErrNotImplemented = errors.New("not implemented yet")
 
 // SolveFirst reads src and returns part one's answer.
-func SolveFirst(src stream.Source) (string, error) {
+func SolveFirst(src stream.Source) (int, error) {
 	lines, err := stream.Lines(src)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	_ = lines
 
-	return "", ErrNotImplemented
+	return 0, ErrNotImplemented
 }
 
 // SolveSecond reads src and returns part two's answer.
-func SolveSecond(src stream.Source) (string, error) {
+func SolveSecond(src stream.Source) (int, error) {
 	lines, err := stream.Lines(src)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	_ = lines
 
-	return "", ErrNotImplemented
+	return 0, ErrNotImplemented
 }

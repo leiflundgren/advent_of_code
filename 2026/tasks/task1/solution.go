@@ -6,8 +6,6 @@
 package task1
 
 import (
-	"strconv"
-
 	"aoc2026/internal/stream"
 	"aoc2026/internal/task"
 	"aoc2026/internal/util"
@@ -36,25 +34,25 @@ func ReadSource(src stream.Source) (map[int]int, error) {
 }
 
 // SolveFirst reads src and returns part one's answer.
-func SolveFirst(src stream.Source) (string, error) {
+func SolveFirst(src stream.Source) (int, error) {
 	counts__, err := ReadSource(src)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 
 	top3 := FindBestElements(counts__, IsBigger, 3)
-	return strconv.Itoa(MultiplyArray(top3)), nil
+	return MultiplyArray(top3), nil
 }
 
 // SolveSecond reads src and returns part two's answer.
-func SolveSecond(src stream.Source) (string, error) {
+func SolveSecond(src stream.Source) (int, error) {
 	counts__, err := ReadSource(src)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 
 	top3 := FindBestElements(counts__, IsSmaller, 3)
-	return strconv.Itoa(MultiplyArray(top3)), nil
+	return MultiplyArray(top3), nil
 }
 
 // FindBestElements returns the keys of the top counts, best first, where
