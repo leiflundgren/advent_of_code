@@ -16,6 +16,7 @@
     }
   ],
   "configurations": [
+
     {
       "name": "Run THIS task (open file)",
       "type": "go",

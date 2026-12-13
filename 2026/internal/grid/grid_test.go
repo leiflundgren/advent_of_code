@@ -213,3 +213,415 @@ func TestNewAndFill(t *testing.T) {
 		t.Errorf("after Fill = %q, want %q", got, want)
 	}
 }
+
+// --- rectangles -------------------------------------------------------------
+
+func TestRectNormalisesCorners(t *testing.T) {
+	want := grid.RectXY(1, 2, 4, 6)
+	// Whichever pair of opposite corners is given, the result is the same.
+	cases := map[string]grid.Rectangle{
+		"nw, se": grid.Rect(grid.Point{X: 1, Y: 2}, grid.Point{X: 4, Y: 6}),
+		"se, nw": grid.Rect(grid.Point{X: 4, Y: 6}, grid.Point{X: 1, Y: 2}),
+		"ne, sw": grid.Rect(grid.Point{X: 4, Y: 2}, grid.Point{X: 1, Y: 6}),
+		"sw, ne": grid.Rect(grid.Point{X: 1, Y: 6}, grid.Point{X: 4, Y: 2}),
+		"canon":  grid.Rectangle{NW: grid.Point{X: 4, Y: 6}, SE: grid.Point{X: 1, Y: 2}}.Canon(),
+	}
+	for name, got := range cases {
+		if got != want {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// Both corners are inside the rectangle, so a single cell is 1x1, not 0x0.
+func TestRectSizeCountsBothCorners(t *testing.T) {
+	cases := []struct {
+		r          grid.Rectangle
+		w, h, area int
+		square     bool
+	}{
+		{grid.RectXY(0, 0, 0, 0), 1, 1, 1, true},
+		{grid.RectXY(0, 0, 4, 4), 5, 5, 25, true},
+		{grid.RectXY(1, 2, 4, 6), 4, 5, 20, false},
+		{grid.RectXY(-2, -2, 2, 2), 5, 5, 25, true},
+		{grid.RectWH(grid.Point{X: 3, Y: 3}, 2, 7), 2, 7, 14, false},
+	}
+	for _, c := range cases {
+		if got := c.r.Width(); got != c.w {
+			t.Errorf("%v.Width() = %d, want %d", c.r, got, c.w)
+		}
+		if got := c.r.Height(); got != c.h {
+			t.Errorf("%v.Height() = %d, want %d", c.r, got, c.h)
+		}
+		if got := c.r.Area(); got != c.area {
+			t.Errorf("%v.Area() = %d, want %d", c.r, got, c.area)
+		}
+		if got := c.r.IsSquare(); got != c.square {
+			t.Errorf("%v.IsSquare() = %v, want %v", c.r, got, c.square)
+		}
+	}
+}
+
+func TestRectEmpty(t *testing.T) {
+	empties := []grid.Rectangle{
+		{NW: grid.Point{X: 1, Y: 0}, SE: grid.Point{X: 0, Y: 0}}, // x inverted
+		{NW: grid.Point{X: 0, Y: 1}, SE: grid.Point{X: 0, Y: 0}}, // y inverted
+		grid.RectWH(grid.Point{X: 2, Y: 2}, 0, 5),
+		grid.RectWH(grid.Point{X: 2, Y: 2}, 5, 0),
+		grid.RectWH(grid.Point{X: 2, Y: 2}, -1, -1),
+		grid.RectXY(0, 0, 2, 2).Expand(-3),
+	}
+	for _, r := range empties {
+		if !r.Empty() {
+			t.Errorf("%v: Empty() = false, want true", r)
+		}
+		if r.Width() != 0 || r.Height() != 0 || r.Area() != 0 {
+			t.Errorf("%v: size %dx%d area %d, want all zero", r, r.Width(), r.Height(), r.Area())
+		}
+		if r.IsSquare() {
+			t.Errorf("%v: IsSquare() = true, want false for an empty rectangle", r)
+		}
+		if r.Contains(grid.Point{X: 2, Y: 2}) {
+			t.Errorf("%v: an empty rectangle contains nothing", r)
+		}
+	}
+
+	// Shrinking an odd-sized rectangle to exactly one cell is not empty.
+	if got := grid.RectXY(0, 0, 2, 2).Expand(-1); got.Empty() || got.Area() != 1 {
+		t.Errorf("Expand(-1) = %v, want a single cell", got)
+	}
+}
+
+func TestRectCorners(t *testing.T) {
+	r := grid.RectXY(1, 2, 4, 6)
+	want := [4]grid.Point{
+		{X: 1, Y: 2}, // NW
+		{X: 4, Y: 2}, // NE
+		{X: 4, Y: 6}, // SE
+		{X: 1, Y: 6}, // SW
+	}
+	if got := r.Corners(); got != want {
+		t.Errorf("Corners() = %v, want %v", got, want)
+	}
+	if got := r.NE(); got != want[1] {
+		t.Errorf("NE() = %v, want %v", got, want[1])
+	}
+	if got := r.SW(); got != want[3] {
+		t.Errorf("SW() = %v, want %v", got, want[3])
+	}
+
+	// Every corner is inside its own rectangle.
+	for _, c := range r.Corners() {
+		if !r.Contains(c) {
+			t.Errorf("Contains(%v) = false for its own corner", c)
+		}
+	}
+
+	// A one-cell rectangle has the same point at all four corners.
+	one := grid.RectXY(3, 3, 3, 3)
+	if got := one.Corners(); got != [4]grid.Point{{X: 3, Y: 3}, {X: 3, Y: 3}, {X: 3, Y: 3}, {X: 3, Y: 3}} {
+		t.Errorf("one-cell Corners() = %v", got)
+	}
+}
+
+func TestRectContains(t *testing.T) {
+	r := grid.RectXY(1, 1, 3, 3)
+	inside := []grid.Point{{X: 1, Y: 1}, {X: 3, Y: 3}, {X: 2, Y: 2}, {X: 1, Y: 3}, {X: 3, Y: 1}}
+	outside := []grid.Point{{X: 0, Y: 1}, {X: 4, Y: 3}, {X: 2, Y: 0}, {X: 2, Y: 4}, {X: 0, Y: 0}}
+
+	for _, p := range inside {
+		if !r.Contains(p) {
+			t.Errorf("%v.Contains(%v) = false, want true", r, p)
+		}
+	}
+	for _, p := range outside {
+		if r.Contains(p) {
+			t.Errorf("%v.Contains(%v) = true, want false", r, p)
+		}
+	}
+}
+
+func TestRectContainsRect(t *testing.T) {
+	outer := grid.RectXY(0, 0, 9, 9)
+	cases := []struct {
+		name string
+		o    grid.Rectangle
+		want bool
+	}{
+		{"itself", outer, true},
+		{"well inside", grid.RectXY(2, 2, 5, 5), true},
+		{"flush with a corner", grid.RectXY(0, 0, 1, 1), true},
+		{"one past the edge", grid.RectXY(2, 2, 10, 5), false},
+		{"wholly outside", grid.RectXY(20, 20, 21, 21), false},
+		{"straddling", grid.RectXY(-1, -1, 3, 3), false},
+	}
+	for _, c := range cases {
+		if got := outer.ContainsRect(c.o); got != c.want {
+			t.Errorf("%s: ContainsRect(%v) = %v, want %v", c.name, c.o, got, c.want)
+		}
+	}
+}
+
+func TestRectIntersect(t *testing.T) {
+	cases := []struct {
+		name string
+		a, b grid.Rectangle
+		want grid.Rectangle
+		ok   bool
+	}{
+		{"overlapping", grid.RectXY(0, 0, 4, 4), grid.RectXY(2, 2, 6, 6), grid.RectXY(2, 2, 4, 4), true},
+		{"one inside the other", grid.RectXY(0, 0, 9, 9), grid.RectXY(3, 3, 4, 4), grid.RectXY(3, 3, 4, 4), true},
+		{"touching at one cell", grid.RectXY(0, 0, 2, 2), grid.RectXY(2, 2, 4, 4), grid.RectXY(2, 2, 2, 2), true},
+		{"side by side", grid.RectXY(0, 0, 2, 2), grid.RectXY(3, 0, 5, 2), grid.Rectangle{}, false},
+		{"stacked", grid.RectXY(0, 0, 2, 2), grid.RectXY(0, 3, 2, 5), grid.Rectangle{}, false},
+		{"far apart", grid.RectXY(0, 0, 1, 1), grid.RectXY(9, 9, 10, 10), grid.Rectangle{}, false},
+	}
+	for _, c := range cases {
+		got, ok := c.a.Intersect(c.b)
+		if ok != c.ok || (ok && got != c.want) {
+			t.Errorf("%s: Intersect = %v, %v; want %v, %v", c.name, got, ok, c.want, c.ok)
+		}
+		// Intersection does not care which way round the operands are.
+		rev, revOK := c.b.Intersect(c.a)
+		if revOK != ok || rev != got {
+			t.Errorf("%s: Intersect is not symmetric: %v,%v vs %v,%v", c.name, got, ok, rev, revOK)
+		}
+		if got := c.a.Overlaps(c.b); got != c.ok {
+			t.Errorf("%s: Overlaps = %v, want %v", c.name, got, c.ok)
+		}
+	}
+}
+
+func TestRectUnion(t *testing.T) {
+	a := grid.RectXY(1, 1, 3, 3)
+	b := grid.RectXY(5, 0, 6, 8)
+	if got, want := a.Union(b), grid.RectXY(1, 0, 6, 8); got != want {
+		t.Errorf("Union = %v, want %v", got, want)
+	}
+	if got, want := b.Union(a), grid.RectXY(1, 0, 6, 8); got != want {
+		t.Errorf("Union reversed = %v, want %v", got, want)
+	}
+
+	// An empty rectangle contributes nothing.
+	empty := grid.RectWH(grid.Point{X: 50, Y: 50}, 0, 0)
+	if got := a.Union(empty); got != a {
+		t.Errorf("Union with empty = %v, want %v", got, a)
+	}
+	if got := empty.Union(a); got != a {
+		t.Errorf("empty.Union = %v, want %v", got, a)
+	}
+
+	// The union always holds both operands.
+	if u := a.Union(b); !u.ContainsRect(a) || !u.ContainsRect(b) {
+		t.Errorf("Union %v does not contain both %v and %v", u, a, b)
+	}
+}
+
+func TestRectMoveAndExpand(t *testing.T) {
+	r := grid.RectXY(1, 1, 3, 3)
+	d := grid.Point{X: 2, Y: -5}
+
+	moved := r.Add(d)
+	if want := grid.RectXY(3, -4, 5, -2); moved != want {
+		t.Errorf("Add(%v) = %v, want %v", d, moved, want)
+	}
+	if got := moved.Sub(d); got != r {
+		t.Errorf("Add then Sub = %v, want the original %v", got, r)
+	}
+	// Moving changes where it is, never how big it is.
+	if moved.Width() != r.Width() || moved.Height() != r.Height() {
+		t.Errorf("Add changed the size: %v vs %v", moved, r)
+	}
+
+	if got, want := r.Expand(1), grid.RectXY(0, 0, 4, 4); got != want {
+		t.Errorf("Expand(1) = %v, want %v", got, want)
+	}
+	if got, want := r.Expand(0), r; got != want {
+		t.Errorf("Expand(0) = %v, want %v", got, want)
+	}
+	if got, want := r.Expand(-1), grid.RectXY(2, 2, 2, 2); got != want {
+		t.Errorf("Expand(-1) = %v, want %v", got, want)
+	}
+	// Expanding by n adds n on every side, so 2n to each dimension.
+	if got, want := r.Expand(3).Width(), r.Width()+6; got != want {
+		t.Errorf("Expand(3).Width() = %d, want %d", got, want)
+	}
+}
+
+func TestRectEachAndPoints(t *testing.T) {
+	r := grid.RectXY(1, 0, 3, 1)
+	want := []grid.Point{
+		{X: 1, Y: 0}, {X: 2, Y: 0}, {X: 3, Y: 0},
+		{X: 1, Y: 1}, {X: 2, Y: 1}, {X: 3, Y: 1},
+	}
+	if got := r.Points(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Points() = %v, want %v (reading order)", got, want)
+	}
+	if got, want := len(r.Points()), r.Area(); got != want {
+		t.Errorf("Points() has %d entries, Area() says %d", got, want)
+	}
+
+	// An error stops the walk where it happened.
+	seen := 0
+	stop := errStop("stop")
+	err := r.Each(func(grid.Point) error {
+		seen++
+		if seen == 2 {
+			return stop
+		}
+		return nil
+	})
+	if err != stop {
+		t.Errorf("Each returned %v, want the error fn gave", err)
+	}
+	if seen != 2 {
+		t.Errorf("Each visited %d cells after the error, want 2", seen)
+	}
+
+	// An empty rectangle visits nothing at all.
+	calls := 0
+	_ = grid.RectWH(grid.Point{}, 0, 0).Each(func(grid.Point) error { calls++; return nil })
+	if calls != 0 {
+		t.Errorf("empty Each called fn %d times, want 0", calls)
+	}
+}
+
+type errStop string
+
+func (e errStop) Error() string { return string(e) }
+
+func TestBounding(t *testing.T) {
+	if _, ok := grid.Bounding(); ok {
+		t.Error("Bounding() with no points: ok = true, want false")
+	}
+
+	one := grid.Point{X: 4, Y: 7}
+	if got, ok := grid.Bounding(one); !ok || got != grid.RectXY(4, 7, 4, 7) {
+		t.Errorf("Bounding(one point) = %v, %v", got, ok)
+	}
+
+	pts := []grid.Point{{X: 3, Y: 9}, {X: -1, Y: 2}, {X: 5, Y: 4}, {X: 0, Y: -3}}
+	got, ok := grid.Bounding(pts...)
+	if !ok {
+		t.Fatal("Bounding: ok = false")
+	}
+	if want := grid.RectXY(-1, -3, 5, 9); got != want {
+		t.Errorf("Bounding = %v, want %v", got, want)
+	}
+	for _, p := range pts {
+		if !got.Contains(p) {
+			t.Errorf("Bounding %v does not contain %v", got, p)
+		}
+	}
+}
+
+func TestRectString(t *testing.T) {
+	if got, want := grid.RectXY(1, 2, 4, 6).String(), "[(1,2)-(4,6) 4x5]"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
+	if got, want := grid.RectWH(grid.Point{}, 0, 0).String(), "[empty]"; got != want {
+		t.Errorf("empty String() = %q, want %q", got, want)
+	}
+}
+
+// --- grid and rectangle together --------------------------------------------
+
+func TestGridBounds(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+	b := g.Bounds()
+	if want := grid.RectXY(0, 0, 2, 1); b != want {
+		t.Errorf("Bounds() = %v, want %v", b, want)
+	}
+	if b.Width() != g.Width() || b.Height() != g.Height() {
+		t.Errorf("Bounds() %v disagrees with the grid's %dx%d", b, g.Width(), g.Height())
+	}
+	// Bounds and In must agree about every point near the edge.
+	for y := -1; y <= g.Height(); y++ {
+		for x := -1; x <= g.Width(); x++ {
+			p := grid.Point{X: x, Y: y}
+			if got, want := b.Contains(p), g.In(p); got != want {
+				t.Errorf("Bounds().Contains(%v) = %v, but In = %v", p, got, want)
+			}
+		}
+	}
+}
+
+func TestGridClip(t *testing.T) {
+	g := grid.FromString("abcde\nfghij\nklmno\n", '.') // 5x3
+
+	if got, ok := g.Clip(grid.RectXY(-2, -2, 1, 1)); !ok || got != grid.RectXY(0, 0, 1, 1) {
+		t.Errorf("Clip(overhanging) = %v, %v; want [(0,0)-(1,1)], true", got, ok)
+	}
+	if got, ok := g.Clip(grid.RectXY(3, 1, 99, 99)); !ok || got != grid.RectXY(3, 1, 4, 2) {
+		t.Errorf("Clip(off the far corner) = %v, %v", got, ok)
+	}
+	if _, ok := g.Clip(grid.RectXY(10, 10, 12, 12)); ok {
+		t.Error("Clip(wholly outside): ok = true, want false")
+	}
+	if got, ok := g.Clip(g.Bounds()); !ok || got != g.Bounds() {
+		t.Errorf("Clip(Bounds) = %v, %v; want the bounds back", got, ok)
+	}
+}
+
+func TestGridEachInAndCountIn(t *testing.T) {
+	g := grid.FromString("..#..\n.###.\n..#..\n", '.')
+
+	var got []string
+	err := g.EachIn(grid.RectXY(1, 0, 3, 1), func(p grid.Point, v rune) error {
+		got = append(got, string(v))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("EachIn: %v", err)
+	}
+	if want := []string{".", "#", ".", "#", "#", "#"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("EachIn visited %v, want %v", got, want)
+	}
+
+	// Counting the whole grid agrees with Count.
+	if got, want := g.CountIn(g.Bounds(), '#'), g.Count('#'); got != want {
+		t.Errorf("CountIn(Bounds) = %d, Count = %d", got, want)
+	}
+	if got, want := g.CountIn(grid.RectXY(1, 1, 3, 1), '#'), 3; got != want {
+		t.Errorf("CountIn(middle row) = %d, want %d", got, want)
+	}
+	// A rectangle hanging off the edge counts only the cells that exist.
+	if got, want := g.CountIn(grid.RectXY(-5, -5, 2, 0), '#'), 1; got != want {
+		t.Errorf("CountIn(overhanging) = %d, want %d", got, want)
+	}
+	if got, want := g.CountIn(grid.RectXY(50, 50, 60, 60), '#'), 0; got != want {
+		t.Errorf("CountIn(outside) = %d, want %d", got, want)
+	}
+}
+
+func TestGridSubGrid(t *testing.T) {
+	g := grid.FromString("abcde\nfghij\nklmno\n", '.')
+
+	sub := g.SubGrid(grid.RectXY(1, 1, 3, 2))
+	if want := "ghi\nlmn\n"; sub.String() != want {
+		t.Errorf("SubGrid = %q, want %q", sub.String(), want)
+	}
+
+	// Clipped at the edges rather than padded.
+	edge := g.SubGrid(grid.RectXY(3, 2, 99, 99))
+	if want := "no\n"; edge.String() != want {
+		t.Errorf("SubGrid(overhanging) = %q, want %q", edge.String(), want)
+	}
+
+	// Wholly outside gives an empty grid, not a panic.
+	none := g.SubGrid(grid.RectXY(20, 20, 25, 25))
+	if none.Width() != 0 || none.Height() != 0 {
+		t.Errorf("SubGrid(outside) = %dx%d, want 0x0", none.Width(), none.Height())
+	}
+
+	// The whole bounds gives the grid back.
+	if got := g.SubGrid(g.Bounds()).String(); got != g.String() {
+		t.Errorf("SubGrid(Bounds) = %q, want %q", got, g.String())
+	}
+
+	// It is a copy: writing to it must not touch the original.
+	sub.SetXY(0, 0, 'Z')
+	if g.GetXY(1, 1) != 'g' {
+		t.Errorf("writing to the subgrid changed the original to %q", g.GetXY(1, 1))
+	}
+}

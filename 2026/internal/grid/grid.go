@@ -54,6 +54,18 @@ var (
 	AllDirections = append(append([]Point{}, Orthogonal...), Diagonal...)
 )
 
+func Find4Corners(p Point, q Point) []Point {
+	width := q.X - p.X
+	height := q.Y - p.Y
+
+	return []Point{
+		p,
+		q,
+		{q.X - height, q.Y + width},
+		{p.X - height, p.Y + width},
+	}
+}
+
 // Grid is a rectangular map of runes. Rows all have the same width; short
 // lines in the input are padded with the fill rune at parse time.
 type Grid struct {
@@ -314,6 +326,263 @@ func (g *Grid) ToMap(skip rune) map[Point]rune {
 		m[Point{i % g.w, i / g.w}] = c
 	}
 	return m
+}
+
+// --- rectangles -------------------------------------------------------------
+
+// Rectangle is an axis-aligned box named by two opposite corners: NW is the
+// top-left, SE the bottom-right. Because y grows downward, NW holds the
+// smaller x and y.
+//
+// Both corners are INSIDE the rectangle. Rect(Point{0,0}, Point{0,0}) is one
+// cell wide and one cell tall, and Width is SE.X-NW.X+1. This differs from
+// the standard library's image.Rectangle, whose Max corner is excluded, and
+// it is the convention that suits puzzles where the corners are themselves
+// cells of the grid.
+//
+// A Rectangle is comparable, so it works as a map key or set member.
+type Rectangle struct {
+	NW, SE Point
+}
+
+// Rect returns the rectangle spanned by two opposite corners. The corners may
+// be given in any order: the result always has NW top-left and SE
+// bottom-right.
+func Rect(a, b Point) Rectangle {
+	return Rectangle{
+		NW: Point{min(a.X, b.X), min(a.Y, b.Y)},
+		SE: Point{max(a.X, b.X), max(a.Y, b.Y)},
+	}
+}
+
+// RectXY is Rect for loose coordinates.
+func RectXY(x0, y0, x1, y1 int) Rectangle {
+	return Rect(Point{x0, y0}, Point{x1, y1})
+}
+
+// RectWH returns the w x h rectangle whose top-left corner is nw. A w or h of
+// zero or less gives an empty rectangle.
+func RectWH(nw Point, w, h int) Rectangle {
+	if w <= 0 || h <= 0 {
+		return Rectangle{NW: nw, SE: Point{nw.X - 1, nw.Y - 1}}
+	}
+	return Rectangle{NW: nw, SE: Point{nw.X + w - 1, nw.Y + h - 1}}
+}
+
+// Bounding returns the smallest rectangle containing every given point, and
+// false if no points were given.
+func Bounding(points ...Point) (Rectangle, bool) {
+	if len(points) == 0 {
+		return Rectangle{}, false
+	}
+	r := Rectangle{NW: points[0], SE: points[0]}
+	for _, p := range points[1:] {
+		r.NW.X = min(r.NW.X, p.X)
+		r.NW.Y = min(r.NW.Y, p.Y)
+		r.SE.X = max(r.SE.X, p.X)
+		r.SE.Y = max(r.SE.Y, p.Y)
+	}
+	return r, true
+}
+
+// Canon returns r with its corners put the right way round. Use it after
+// building a Rectangle as a struct literal; Rect does this for you.
+func (r Rectangle) Canon() Rectangle { return Rect(r.NW, r.SE) }
+
+func (r Rectangle) String() string {
+	if r.Empty() {
+		return "[empty]"
+	}
+	return fmt.Sprintf("[%s-%s %dx%d]", r.NW, r.SE, r.Width(), r.Height())
+}
+
+// Empty reports whether the rectangle holds no cells at all, which happens
+// when a corner is the wrong side of its opposite.
+func (r Rectangle) Empty() bool { return r.NW.X > r.SE.X || r.NW.Y > r.SE.Y }
+
+// Width is the number of columns the rectangle covers, both corners counted.
+func (r Rectangle) Width() int {
+	if r.Empty() {
+		return 0
+	}
+	return r.SE.X - r.NW.X + 1
+}
+
+// Height is the number of rows the rectangle covers, both corners counted.
+func (r Rectangle) Height() int {
+	if r.Empty() {
+		return 0
+	}
+	return r.SE.Y - r.NW.Y + 1
+}
+
+// Area is the number of cells in the rectangle.
+func (r Rectangle) Area() int { return r.Width() * r.Height() }
+
+// IsSquare reports whether the rectangle is as wide as it is tall. An empty
+// rectangle is not a square.
+func (r Rectangle) IsSquare() bool { return !r.Empty() && r.Width() == r.Height() }
+
+// NE is the top-right corner, SW the bottom-left.
+func (r Rectangle) NE() Point { return Point{r.SE.X, r.NW.Y} }
+
+// SW is the bottom-left corner.
+func (r Rectangle) SW() Point { return Point{r.NW.X, r.SE.Y} }
+
+// Corners returns the four corners clockwise from the top-left: NW, NE, SE,
+// SW. For a one-cell rectangle all four are the same point.
+func (r Rectangle) Corners() [4]Point {
+	return [4]Point{r.NW, r.NE(), r.SE, r.SW()}
+}
+
+// Contains reports whether p lies inside the rectangle, corners included.
+func (r Rectangle) Contains(p Point) bool {
+	return !r.Empty() &&
+		p.X >= r.NW.X && p.X <= r.SE.X &&
+		p.Y >= r.NW.Y && p.Y <= r.SE.Y
+}
+
+// ContainsRect reports whether o lies wholly inside r. An empty o is
+// contained by any non-empty r.
+func (r Rectangle) ContainsRect(o Rectangle) bool {
+	if r.Empty() {
+		return false
+	}
+	if o.Empty() {
+		return true
+	}
+	return r.Contains(o.NW) && r.Contains(o.SE)
+}
+
+// Overlaps reports whether r and o share at least one cell.
+func (r Rectangle) Overlaps(o Rectangle) bool {
+	_, ok := r.Intersect(o)
+	return ok
+}
+
+// Intersect returns the rectangle common to r and o, and false when they do
+// not overlap.
+func (r Rectangle) Intersect(o Rectangle) (Rectangle, bool) {
+	if r.Empty() || o.Empty() {
+		return Rectangle{}, false
+	}
+	got := Rectangle{
+		NW: Point{max(r.NW.X, o.NW.X), max(r.NW.Y, o.NW.Y)},
+		SE: Point{min(r.SE.X, o.SE.X), min(r.SE.Y, o.SE.Y)},
+	}
+	if got.Empty() {
+		return Rectangle{}, false
+	}
+	return got, true
+}
+
+// Union returns the smallest rectangle holding both r and o. Unioning with an
+// empty rectangle gives the other one back.
+func (r Rectangle) Union(o Rectangle) Rectangle {
+	if r.Empty() {
+		return o
+	}
+	if o.Empty() {
+		return r
+	}
+	return Rectangle{
+		NW: Point{min(r.NW.X, o.NW.X), min(r.NW.Y, o.NW.Y)},
+		SE: Point{max(r.SE.X, o.SE.X), max(r.SE.Y, o.SE.Y)},
+	}
+}
+
+// Add returns r shifted by d.
+func (r Rectangle) Add(d Point) Rectangle {
+	return Rectangle{NW: r.NW.Add(d), SE: r.SE.Add(d)}
+}
+
+// Sub returns r shifted by -d.
+func (r Rectangle) Sub(d Point) Rectangle {
+	return Rectangle{NW: r.NW.Sub(d), SE: r.SE.Sub(d)}
+}
+
+// Expand grows the rectangle by n cells on every side. A negative n shrinks
+// it, possibly to nothing.
+func (r Rectangle) Expand(n int) Rectangle {
+	return Rectangle{
+		NW: Point{r.NW.X - n, r.NW.Y - n},
+		SE: Point{r.SE.X + n, r.SE.Y + n},
+	}
+}
+
+// Each calls fn for every cell in reading order, left to right then top to
+// bottom. Returning an error stops the walk and returns it.
+func (r Rectangle) Each(fn func(p Point) error) error {
+	if r.Empty() {
+		return nil
+	}
+	for y := r.NW.Y; y <= r.SE.Y; y++ {
+		for x := r.NW.X; x <= r.SE.X; x++ {
+			if err := fn(Point{x, y}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Points returns every cell in reading order.
+func (r Rectangle) Points() []Point {
+	out := make([]Point, 0, r.Area())
+	_ = r.Each(func(p Point) error {
+		out = append(out, p)
+		return nil
+	})
+	return out
+}
+
+// --- grid and rectangle together --------------------------------------------
+
+// Bounds returns the rectangle covering the whole grid. It is empty when the
+// grid has no cells.
+func (g *Grid) Bounds() Rectangle { return RectWH(Point{0, 0}, g.w, g.h) }
+
+// Clip returns the part of r that lies inside the grid, and false when none
+// of it does.
+func (g *Grid) Clip(r Rectangle) (Rectangle, bool) { return g.Bounds().Intersect(r) }
+
+// EachIn calls fn for every cell of r that is inside the grid, in reading
+// order. Returning an error stops the walk and returns it.
+func (g *Grid) EachIn(r Rectangle, fn func(p Point, v rune) error) error {
+	clipped, ok := g.Clip(r)
+	if !ok {
+		return nil
+	}
+	return clipped.Each(func(p Point) error {
+		return fn(p, g.cells[p.Y*g.w+p.X])
+	})
+}
+
+// CountIn returns how many cells of r inside the grid hold v.
+func (g *Grid) CountIn(r Rectangle, v rune) int {
+	n := 0
+	_ = g.EachIn(r, func(_ Point, got rune) error {
+		if got == v {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+// SubGrid returns a copy of the part of the grid covered by r, clipped to the
+// grid. The result is a 0x0 grid when r falls entirely outside.
+func (g *Grid) SubGrid(r Rectangle) *Grid {
+	clipped, ok := g.Clip(r)
+	if !ok {
+		return New(0, 0, g.Filler)
+	}
+	out := New(clipped.Width(), clipped.Height(), g.Filler)
+	_ = g.EachIn(clipped, func(p Point, v rune) error {
+		out.cells[(p.Y-clipped.NW.Y)*out.w+(p.X-clipped.NW.X)] = v
+		return nil
+	})
+	return out
 }
 
 // --- printing ---------------------------------------------------------------
