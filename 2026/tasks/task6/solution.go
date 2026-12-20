@@ -16,14 +16,21 @@ import (
 	"aoc2026/internal/util"
 
 	"github.com/barweiss/go-tuple"
+	"golang.org/x/tools/go/ast/edge"
 )
 
 func init() {
 	task.RegisterParts("6", "Task 6 (not solved yet)", SolveFirst, SolveSecond)
 }
 
+
 // ErrNotImplemented is returned until this task is solved.
 var ErrNotImplemented = errors.New("not implemented yet")
+
+type Solution struct {
+	grid grid.Grid[*Node],
+	mapper map[string]grid.Point // pos where name is stored
+}
 
 func parseInput(lines []string) ([]*Node, error) {
 	mapper := make(map[string]*Node)
@@ -153,16 +160,38 @@ func gridNodeRendered(n *Node) string {
 	}
 }
 
-func buildGraph2(nodes []*Node) *grid.Grid[*Node] {
+func addToGrid(n *Node, p *grid.Point, s *Solution) {
+	if !s.grid.In(p) {
+		s.grid.Resize(util.MaxInt(s.grid.Width(), p.X), util.MaxInt(s.grid.Height(), p.Y))
+	}
+	s.grid.Set(p, n)
+	n.data = p
+	s.mapper[n.Name()] = p
+}
+
+func findPosFromNeighbours(n* Node, neighbours []grid.Point) grid.Point {
+
+}
+
+func buildGraph2(nodes []*Node) *Solution {
 	//assume square size at start, can be resized later
 	width := math.Sqrt(float64(len(nodes)))
 
+	remaining_nodes := map[*Node] struct{}
+	for _,n := range nodes {
+		remaining_nodes[n] = {}
+	}
+
+
 	g := grid.New[*Node](int(width), int(width), nil)
 	g.Render = gridNodeRendered
+	s := Solution {grid:g, mapper: make(map[string]grid.Point, len(nodes))
+
 
 	corner := findFirstCorner(nodes)
 	pos := grid.Point{X: 0, Y: 0}
-	g.Set(pos, corner)
+	addToGrid(corner, pos, s)
+	delete(remaining_nodes, corner)
 
 	last := corner
 	next := corner.Neighbours()[0]
@@ -170,13 +199,14 @@ func buildGraph2(nodes []*Node) *grid.Grid[*Node] {
 	dirs := []grid.Point{grid.East, grid.South, grid.West, grid.North}
 	turn := 0
 	dir := dirs[turn]
+	edges := make(*Node, g.Width()*g.Height())
 
-	for {
+	for { // all edges
 		pos = pos.Add(dir)
-		if !g.In(pos) {
-			g.Resize(util.MaxInt(g.Width(), pos.X), util.MaxInt(g.Height(), pos.Y))
-		}
-		g.Set(pos, next)
+		addToGrid(next, pos, s)
+		edges = slices.Insert(edges, len(edges), next)
+		delete(remaining_nodes, next)
+
 
 		if next.Degree() == 2 { // next corder, change dir
 			// at a corner:
@@ -192,8 +222,37 @@ func buildGraph2(nodes []*Node) *grid.Grid[*Node] {
 		next = n0
 	}
 
+	edges2 := make(*Node, g.Width()*g.Height())
+	for _ int, n_known *Node := range edges {
+		if n_known == nil {
+			continue
+		}
+
+		known_is_edge = n_known.Degree() == 3
+
+		for _, n *Node := range n_known.Neighnours() {
+
+			n_pos := make([]grid.Point, 4)
+			known := 0
+			for _, nb := range n.Neighbours() {
+				n_pos[known] = s.mapper[nb.Name()]
+				if n_pos != nil {
+					known++
+				}
+			}
+			
+			n_pos = npos[:known]
+			n_point = findPosFromNeighbours(n, npos)
+			if n_point != nil {
+				addToGrid(n, n_point, s)
+			}
+		}
+	}
+
+
 	return g
 }
+
 
 // SolveFirst reads src and returns part one's answer.
 func SolveFirst(src stream.Source) (int, error) {

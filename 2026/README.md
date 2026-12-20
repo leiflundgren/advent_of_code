@@ -138,6 +138,7 @@ digits := grid.FromStringAs(s, 0, func(r rune) int { return int(r - '0') })
 heights, err := grid.ParseAs(src, 0, func(r rune) int { return int(r - '0') })
 flags := grid.Convert(digits, func(n int) bool { return n%2 == 0 })
 
+g.Values()                          // every cell, reading order, as a copy
 g.RowCells(0); g.ColumnCells(0)     // the values; Row/Column render as text
 g.FindFunc(pred); g.CountFunc(pred) // when == is not the test you want
 g.Render = func(n int) string { ... } // how String and Row print a cell

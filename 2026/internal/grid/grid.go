@@ -260,6 +260,20 @@ func (g *Grid[T]) ColumnCells(x int) []T {
 	return out
 }
 
+// Values returns every cell in reading order (left to right, top to bottom),
+// as a copy: changing it does not change the grid. The result is w*h long,
+// duplicates included, and nil for a grid with no cells.
+//
+//	total := util.Sum(g.Values())
+func (g *Grid[T]) Values() []T {
+	if len(g.cells) == 0 {
+		return nil
+	}
+	out := make([]T, len(g.cells))
+	copy(out, g.cells)
+	return out
+}
+
 // Row returns row y rendered as text, or an empty string if y is out of
 // bounds. For the values themselves, use RowCells.
 func (g *Grid[T]) Row(y int) string { return g.render(g.RowCells(y)) }

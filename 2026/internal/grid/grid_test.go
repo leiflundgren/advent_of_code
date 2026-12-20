@@ -845,3 +845,52 @@ func TestResized(t *testing.T) {
 		t.Errorf("the original changed to %q", got)
 	}
 }
+
+// --- all the values ---------------------------------------------------------
+
+// Values hands back every cell in reading order, duplicates and all.
+func TestValues(t *testing.T) {
+	g := grid.FromString("ab\ncb\n", '.')
+
+	got := g.Values()
+	if want := []rune{'a', 'b', 'c', 'b'}; string(got) != string(want) {
+		t.Errorf("Values = %q, want %q", string(got), string(want))
+	}
+	if len(got) != g.Width()*g.Height() {
+		t.Errorf("Values has %d cells, want %d", len(got), g.Width()*g.Height())
+	}
+}
+
+// It is a copy, not a window onto the grid's own storage.
+func TestValuesIsACopy(t *testing.T) {
+	g := grid.FromString("ab\ncd\n", '.')
+
+	got := g.Values()
+	got[0] = 'z'
+	if g.Get(grid.Point{X: 0, Y: 0}) != 'a' {
+		t.Error("changing the returned slice changed the grid")
+	}
+
+	g.Set(grid.Point{X: 1, Y: 1}, 'z')
+	if got[3] == 'z' {
+		t.Error("changing the grid changed an earlier Values result")
+	}
+}
+
+// Cells of any type come out, and an empty grid gives nothing.
+func TestValuesOtherTypes(t *testing.T) {
+	g := grid.New(2, 2, 3)
+	g.SetXY(0, 0, 10)
+
+	sum := 0
+	for _, v := range g.Values() {
+		sum += v
+	}
+	if want := 10 + 3 + 3 + 3; sum != want {
+		t.Errorf("sum of Values = %d, want %d", sum, want)
+	}
+
+	if got := grid.New(0, 0, 0).Values(); got != nil {
+		t.Errorf("Values of an empty grid = %v, want nil", got)
+	}
+}
