@@ -1,5 +1,6 @@
 // Package grid handles the common AoC input shape: lines of equal-width text
-// read as a map from (x, y) to a single character value.
+// read as a map from (x, y) to a cell value. Cells are runes by default, but
+// a Grid is generic: it can hold any comparable type.
 //
 //	xyz
 //	...
@@ -66,43 +67,76 @@ func Find4Corners(p Point, q Point) []Point {
 	}
 }
 
-// Grid is a rectangular map of runes. Rows all have the same width; short
-// lines in the input are padded with the fill rune at parse time.
-type Grid struct {
-	cells  []rune // row-major, len == w*h
+// Grid is a rectangular map of cells holding values of any comparable type:
+// runes for the usual character maps, but equally ints, strings, structs or
+// pointers to your own nodes. Rows all have the same width; short lines in
+// parsed input are padded with the fill value.
+//
+// T must be comparable because Find, Count, Replace and friends compare
+// cells with ==. For a type that is not comparable, store pointers to it.
+//
+// The cell type is usually inferred, so a character map is still just
+// grid.FromString(s, '.'), and *Grid[rune] has the alias Runes.
+type Grid[T comparable] struct {
+	cells  []T // row-major, len == w*h
 	w, h   int
-	Filler rune // value returned for out-of-bounds reads by Get
+	Filler T // value returned for out-of-bounds reads by Get
+
+	// Render turns one cell into the text String and Row print for it. When
+	// nil, runes and strings print as themselves, a fmt.Stringer prints as
+	// its String method, and anything else as fmt.Sprint renders it.
+	Render func(T) string
 }
+
+// Runes is the character map this package began as: the kind of grid Parse,
+// ParseDots, FromLines and FromString return.
+type Runes = Grid[rune]
 
 // --- construction -----------------------------------------------------------
 
-// New returns a w x h grid with every cell set to fill.
-func New(w, h int, fill rune) *Grid {
+// New returns a w x h grid with every cell set to fill, which also becomes
+// the grid's Filler. The cell type is taken from fill.
+func New[T comparable](w, h int, fill T) *Grid[T] {
 	if w < 0 || h < 0 {
 		panic("grid: negative dimensions")
 	}
-	cells := make([]rune, w*h)
+	cells := make([]T, w*h)
 	for i := range cells {
 		cells[i] = fill
 	}
-	return &Grid{cells: cells, w: w, h: h, Filler: fill}
+	return &Grid[T]{cells: cells, w: w, h: h, Filler: fill}
 }
 
-// Parse reads a grid from a Source. Blank leading and trailing lines are
-// dropped; rows shorter than the widest are padded with fill.
-func Parse(src stream.Source, fill rune) (*Grid, error) {
+// Parse reads a character grid from a Source. Blank leading and trailing
+// lines are dropped; rows shorter than the widest are padded with fill.
+//
+// For cells that are not runes, see ParseAs.
+func Parse(src stream.Source, fill rune) (*Grid[rune], error) {
+	return ParseAs(src, fill, func(r rune) rune { return r })
+}
+
+// ParseDots is Parse with a dot as the fill, which suits most puzzles.
+func ParseDots(src stream.Source) (*Grid[rune], error) { return Parse(src, '.') }
+
+// ParseAs reads a grid whose cells are whatever conv makes of each character,
+// padding short rows with fill.
+//
+//	digits, err := grid.ParseAs(src, 0, func(r rune) int { return int(r - '0') })
+func ParseAs[T comparable](src stream.Source, fill T, conv func(rune) T) (*Grid[T], error) {
 	lines, err := stream.Lines(src)
 	if err != nil {
 		return nil, err
 	}
-	return FromLines(lines, fill), nil
+	return FromLinesAs(lines, fill, conv), nil
 }
 
-// ParseDots is Parse with a dot as the fill, which suits most puzzles.
-func ParseDots(src stream.Source) (*Grid, error) { return Parse(src, '.') }
+// FromLines builds a character grid from lines already in memory.
+func FromLines(lines []string, fill rune) *Grid[rune] {
+	return FromLinesAs(lines, fill, func(r rune) rune { return r })
+}
 
-// FromLines builds a grid from lines already in memory.
-func FromLines(lines []string, fill rune) *Grid {
+// FromLinesAs is FromLines with conv deciding what each character becomes.
+func FromLinesAs[T comparable](lines []string, fill T, conv func(rune) T) *Grid[T] {
 	// Trim leading and trailing blank lines.
 	start, end := 0, len(lines)
 	for start < end && strings.TrimSpace(lines[start]) == "" {
@@ -125,24 +159,47 @@ func FromLines(lines []string, fill rune) *Grid {
 	g := New(w, len(rows), fill)
 	for y, row := range rows {
 		for x, r := range row {
-			g.cells[y*w+x] = r
+			g.cells[y*w+x] = conv(r)
 		}
 	}
 	return g
 }
 
-// FromString builds a grid from a literal block of text. Convenient in tests.
-func FromString(s string, fill rune) *Grid {
-	return FromLines(strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n"), fill)
+// FromString builds a character grid from a literal block of text.
+// Convenient in tests.
+func FromString(s string, fill rune) *Grid[rune] {
+	return FromStringAs(s, fill, func(r rune) rune { return r })
+}
+
+// FromStringAs is FromString with conv deciding what each character becomes.
+func FromStringAs[T comparable](s string, fill T, conv func(rune) T) *Grid[T] {
+	return FromLinesAs(splitLines(s), fill, conv)
+}
+
+func splitLines(s string) []string {
+	return strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+}
+
+// Convert returns a new grid of the same shape whose cells are fn applied to
+// this one's. Use it to turn a character map into something richer:
+//
+//	heights := grid.Convert(g, func(r rune) int { return int(r - 'a') })
+func Convert[T, U comparable](g *Grid[T], fn func(T) U) *Grid[U] {
+	out := New(g.w, g.h, fn(g.Filler))
+	for i, c := range g.cells {
+		out.cells[i] = fn(c)
+	}
+	return out
 }
 
 // Clone returns an independent copy.
-func (g *Grid) Clone() *Grid {
-	cp := &Grid{
-		cells:  make([]rune, len(g.cells)),
+func (g *Grid[T]) Clone() *Grid[T] {
+	cp := &Grid[T]{
+		cells:  make([]T, len(g.cells)),
 		w:      g.w,
 		h:      g.h,
 		Filler: g.Filler,
+		Render: g.Render,
 	}
 	copy(cp.cells, g.cells)
 	return cp
@@ -151,18 +208,18 @@ func (g *Grid) Clone() *Grid {
 // --- reading ----------------------------------------------------------------
 
 // Width returns the number of columns.
-func (g *Grid) Width() int { return g.w }
+func (g *Grid[T]) Width() int { return g.w }
 
 // Height returns the number of rows.
-func (g *Grid) Height() int { return g.h }
+func (g *Grid[T]) Height() int { return g.h }
 
 // In reports whether p is inside the grid.
-func (g *Grid) In(p Point) bool {
+func (g *Grid[T]) In(p Point) bool {
 	return p.X >= 0 && p.Y >= 0 && p.X < g.w && p.Y < g.h
 }
 
 // At returns the value at p, and false if p is out of bounds.
-func (g *Grid) At(p Point) (rune, bool) {
+func (g *Grid[T]) At(p Point) (T, bool) {
 	if !g.In(p) {
 		return g.Filler, false
 	}
@@ -171,59 +228,103 @@ func (g *Grid) At(p Point) (rune, bool) {
 
 // Get returns the value at p, or the grid's Filler when p is out of bounds.
 // Use it when the edges should simply read as empty space.
-func (g *Grid) Get(p Point) rune {
-	r, _ := g.At(p)
-	return r
+func (g *Grid[T]) Get(p Point) T {
+	v, _ := g.At(p)
+	return v
 }
 
 // GetXY is Get for loose coordinates.
-func (g *Grid) GetXY(x, y int) rune { return g.Get(Point{x, y}) }
+func (g *Grid[T]) GetXY(x, y int) T { return g.Get(Point{x, y}) }
 
-// Row returns row y as a string, or an empty string if y is out of bounds.
-func (g *Grid) Row(y int) string {
+// RowCells returns the values in row y, left to right, as a copy. It is empty
+// when y is out of bounds.
+func (g *Grid[T]) RowCells(y int) []T {
 	if y < 0 || y >= g.h {
-		return ""
+		return nil
 	}
-	return string(g.cells[y*g.w : (y+1)*g.w])
+	out := make([]T, g.w)
+	copy(out, g.cells[y*g.w:(y+1)*g.w])
+	return out
 }
 
-// Column returns column x top to bottom, or an empty string if x is out of
-// bounds.
-func (g *Grid) Column(x int) string {
+// ColumnCells returns the values in column x, top to bottom, as a copy. It is
+// empty when x is out of bounds.
+func (g *Grid[T]) ColumnCells(x int) []T {
 	if x < 0 || x >= g.w {
-		return ""
+		return nil
 	}
-	out := make([]rune, g.h)
+	out := make([]T, g.h)
 	for y := 0; y < g.h; y++ {
 		out[y] = g.cells[y*g.w+x]
 	}
-	return string(out)
+	return out
 }
+
+// Row returns row y rendered as text, or an empty string if y is out of
+// bounds. For the values themselves, use RowCells.
+func (g *Grid[T]) Row(y int) string { return g.render(g.RowCells(y)) }
+
+// Column returns column x rendered as text top to bottom, or an empty string
+// if x is out of bounds. For the values themselves, use ColumnCells.
+func (g *Grid[T]) Column(x int) string { return g.render(g.ColumnCells(x)) }
 
 // --- writing ----------------------------------------------------------------
 
-// Set writes r at p and reports whether p was inside the grid. Writes outside
+// Set writes v at p and reports whether p was inside the grid. Writes outside
 // the grid are ignored.
-func (g *Grid) Set(p Point, r rune) bool {
+func (g *Grid[T]) Set(p Point, v T) bool {
 	if !g.In(p) {
 		return false
 	}
-	g.cells[p.Y*g.w+p.X] = r
+	g.cells[p.Y*g.w+p.X] = v
 	return true
 }
 
 // SetXY is Set for loose coordinates.
-func (g *Grid) SetXY(x, y int, r rune) bool { return g.Set(Point{x, y}, r) }
+func (g *Grid[T]) SetXY(x, y int, v T) bool { return g.Set(Point{x, y}, v) }
 
-// Fill sets every cell to r.
-func (g *Grid) Fill(r rune) {
+// Fill sets every cell to v.
+func (g *Grid[T]) Fill(v T) {
 	for i := range g.cells {
-		g.cells[i] = r
+		g.cells[i] = v
 	}
 }
 
+// Resize changes the grid to w x h in place, keeping every cell that still
+// fits at the same (x, y). The grid is anchored at its top-left corner, so
+// rows and columns that fall outside the new size are dropped and new cells
+// are set to the grid's Filler.
+//
+// It panics on a negative width or height, as New does.
+func (g *Grid[T]) Resize(w, h int) {
+	if w < 0 || h < 0 {
+		panic("grid: negative dimensions")
+	}
+	if w == g.w && h == g.h {
+		return
+	}
+
+	cells := make([]T, w*h)
+	for i := range cells {
+		cells[i] = g.Filler
+	}
+	keep := min(w, g.w) // the columns that survive
+	for y := 0; y < min(h, g.h); y++ {
+		copy(cells[y*w:y*w+keep], g.cells[y*g.w:y*g.w+keep])
+	}
+
+	g.cells, g.w, g.h = cells, w, h
+}
+
+// Resized returns a copy of the grid at w x h, leaving this one as it was.
+func (g *Grid[T]) Resized(w, h int) *Grid[T] {
+	cp := g.Clone()
+	cp.Resize(w, h)
+	return cp
+}
+
 // Map replaces every cell with fn(point, value), in place.
-func (g *Grid) Map(fn func(p Point, r rune) rune) {
+func (g *Grid[T]) Map(fn func(p Point, v T) T) {
 	for y := 0; y < g.h; y++ {
 		for x := 0; x < g.w; x++ {
 			i := y*g.w + x
@@ -234,10 +335,10 @@ func (g *Grid) Map(fn func(p Point, r rune) rune) {
 
 // Replace swaps every occurrence of from for to and returns how many cells
 // changed.
-func (g *Grid) Replace(from, to rune) int {
+func (g *Grid[T]) Replace(from, to T) int {
 	n := 0
-	for i, r := range g.cells {
-		if r == from {
+	for i, v := range g.cells {
+		if v == from {
 			g.cells[i] = to
 			n++
 		}
@@ -249,7 +350,7 @@ func (g *Grid) Replace(from, to rune) int {
 
 // Each calls fn for every cell, in reading order (left to right, top to
 // bottom). Returning an error stops the walk and returns it.
-func (g *Grid) Each(fn func(p Point, r rune) error) error {
+func (g *Grid[T]) Each(fn func(p Point, v T) error) error {
 	for y := 0; y < g.h; y++ {
 		for x := 0; x < g.w; x++ {
 			if err := fn(Point{x, y}, g.cells[y*g.w+x]); err != nil {
@@ -260,32 +361,54 @@ func (g *Grid) Each(fn func(p Point, r rune) error) error {
 	return nil
 }
 
-// Find returns the first position holding r, in reading order.
-func (g *Grid) Find(r rune) (Point, bool) {
+// Find returns the first position holding v, in reading order.
+func (g *Grid[T]) Find(v T) (Point, bool) {
 	for i, c := range g.cells {
-		if c == r {
+		if c == v {
 			return Point{i % g.w, i / g.w}, true
 		}
 	}
 	return Point{}, false
 }
 
-// FindAll returns every position holding r, in reading order.
-func (g *Grid) FindAll(r rune) []Point {
+// FindAll returns every position holding v, in reading order.
+func (g *Grid[T]) FindAll(v T) []Point {
 	var out []Point
 	for i, c := range g.cells {
-		if c == r {
+		if c == v {
 			out = append(out, Point{i % g.w, i / g.w})
 		}
 	}
 	return out
 }
 
-// Count returns how many cells hold r.
-func (g *Grid) Count(r rune) int {
+// FindFunc returns the first position whose value satisfies pred, in reading
+// order. Use it when == is not the test you want.
+func (g *Grid[T]) FindFunc(pred func(T) bool) (Point, bool) {
+	for i, c := range g.cells {
+		if pred(c) {
+			return Point{i % g.w, i / g.w}, true
+		}
+	}
+	return Point{}, false
+}
+
+// Count returns how many cells hold v.
+func (g *Grid[T]) Count(v T) int {
 	n := 0
 	for _, c := range g.cells {
-		if c == r {
+		if c == v {
+			n++
+		}
+	}
+	return n
+}
+
+// CountFunc returns how many cells satisfy pred.
+func (g *Grid[T]) CountFunc(pred func(T) bool) int {
+	n := 0
+	for _, c := range g.cells {
+		if pred(c) {
 			n++
 		}
 	}
@@ -294,7 +417,7 @@ func (g *Grid) Count(r rune) int {
 
 // Neighbours returns the in-bounds positions reachable from p along dirs.
 // Pass grid.Orthogonal for 4-way or grid.AllDirections for 8-way movement.
-func (g *Grid) Neighbours(p Point, dirs []Point) []Point {
+func (g *Grid[T]) Neighbours(p Point, dirs []Point) []Point {
 	out := make([]Point, 0, len(dirs))
 	for _, d := range dirs {
 		if n := p.Add(d); g.In(n) {
@@ -307,7 +430,7 @@ func (g *Grid) Neighbours(p Point, dirs []Point) []Point {
 // Ray walks from p in direction d, calling fn for each in-bounds cell until
 // fn returns false or the walk leaves the grid. The starting cell is not
 // visited.
-func (g *Grid) Ray(p, d Point, fn func(p Point, r rune) bool) {
+func (g *Grid[T]) Ray(p, d Point, fn func(p Point, v T) bool) {
 	for cur := p.Add(d); g.In(cur); cur = cur.Add(d) {
 		if !fn(cur, g.Get(cur)) {
 			return
@@ -316,9 +439,9 @@ func (g *Grid) Ray(p, d Point, fn func(p Point, r rune) bool) {
 }
 
 // ToMap returns the grid as a sparse map, skipping cells equal to skip.
-// Pass a rune the grid does not contain to get every cell.
-func (g *Grid) ToMap(skip rune) map[Point]rune {
-	m := make(map[Point]rune)
+// Pass a value the grid does not contain to get every cell.
+func (g *Grid[T]) ToMap(skip T) map[Point]T {
+	m := make(map[Point]T)
 	for i, c := range g.cells {
 		if c == skip {
 			continue
@@ -540,15 +663,15 @@ func (r Rectangle) Points() []Point {
 
 // Bounds returns the rectangle covering the whole grid. It is empty when the
 // grid has no cells.
-func (g *Grid) Bounds() Rectangle { return RectWH(Point{0, 0}, g.w, g.h) }
+func (g *Grid[T]) Bounds() Rectangle { return RectWH(Point{0, 0}, g.w, g.h) }
 
 // Clip returns the part of r that lies inside the grid, and false when none
 // of it does.
-func (g *Grid) Clip(r Rectangle) (Rectangle, bool) { return g.Bounds().Intersect(r) }
+func (g *Grid[T]) Clip(r Rectangle) (Rectangle, bool) { return g.Bounds().Intersect(r) }
 
 // EachIn calls fn for every cell of r that is inside the grid, in reading
 // order. Returning an error stops the walk and returns it.
-func (g *Grid) EachIn(r Rectangle, fn func(p Point, v rune) error) error {
+func (g *Grid[T]) EachIn(r Rectangle, fn func(p Point, v T) error) error {
 	clipped, ok := g.Clip(r)
 	if !ok {
 		return nil
@@ -559,9 +682,9 @@ func (g *Grid) EachIn(r Rectangle, fn func(p Point, v rune) error) error {
 }
 
 // CountIn returns how many cells of r inside the grid hold v.
-func (g *Grid) CountIn(r Rectangle, v rune) int {
+func (g *Grid[T]) CountIn(r Rectangle, v T) int {
 	n := 0
-	_ = g.EachIn(r, func(_ Point, got rune) error {
+	_ = g.EachIn(r, func(_ Point, got T) error {
 		if got == v {
 			n++
 		}
@@ -572,13 +695,14 @@ func (g *Grid) CountIn(r Rectangle, v rune) int {
 
 // SubGrid returns a copy of the part of the grid covered by r, clipped to the
 // grid. The result is a 0x0 grid when r falls entirely outside.
-func (g *Grid) SubGrid(r Rectangle) *Grid {
+func (g *Grid[T]) SubGrid(r Rectangle) *Grid[T] {
 	clipped, ok := g.Clip(r)
 	if !ok {
 		return New(0, 0, g.Filler)
 	}
 	out := New(clipped.Width(), clipped.Height(), g.Filler)
-	_ = g.EachIn(clipped, func(p Point, v rune) error {
+	out.Render = g.Render
+	_ = g.EachIn(clipped, func(p Point, v T) error {
 		out.cells[(p.Y-clipped.NW.Y)*out.w+(p.X-clipped.NW.X)] = v
 		return nil
 	})
@@ -587,8 +711,37 @@ func (g *Grid) SubGrid(r Rectangle) *Grid {
 
 // --- printing ---------------------------------------------------------------
 
+// cell renders one value as text: the grid's Render if it has one, otherwise
+// a sensible default per type.
+func (g *Grid[T]) cell(v T) string {
+	if g.Render != nil {
+		return g.Render(v)
+	}
+	switch x := any(v).(type) {
+	case rune: // also int32, so a grid of code points prints as characters
+		return string(x)
+	case byte:
+		return string(rune(x))
+	case string:
+		return x
+	case fmt.Stringer:
+		return x.String()
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+func (g *Grid[T]) render(cells []T) string {
+	var b strings.Builder
+	for _, c := range cells {
+		b.WriteString(g.cell(c))
+	}
+	return b.String()
+}
+
 // String renders the grid as newline separated rows, with a trailing newline.
-func (g *Grid) String() string {
+// Cells are rendered by Render, or by the default for their type.
+func (g *Grid[T]) String() string {
 	var b strings.Builder
 	b.Grow(g.h * (g.w + 1))
 	for y := 0; y < g.h; y++ {
@@ -599,7 +752,7 @@ func (g *Grid) String() string {
 }
 
 // Lines returns the grid as one string per row, without newlines.
-func (g *Grid) Lines() []string {
+func (g *Grid[T]) Lines() []string {
 	out := make([]string, g.h)
 	for y := 0; y < g.h; y++ {
 		out[y] = g.Row(y)
@@ -608,7 +761,7 @@ func (g *Grid) Lines() []string {
 }
 
 // Print writes the grid to w.
-func (g *Grid) Print(w io.Writer) error {
+func (g *Grid[T]) Print(w io.Writer) error {
 	_, err := io.WriteString(w, g.String())
 	return err
 }

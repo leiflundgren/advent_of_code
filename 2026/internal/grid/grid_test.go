@@ -625,3 +625,223 @@ func TestGridSubGrid(t *testing.T) {
 		t.Errorf("writing to the subgrid changed the original to %q", g.GetXY(1, 1))
 	}
 }
+
+// --- cells other than runes -------------------------------------------------
+
+// A grid of ints behaves like any other: the cell type is simply inferred
+// from the fill value.
+func TestGridOfInts(t *testing.T) {
+	g := grid.New(3, 2, 0)
+	g.Set(grid.Point{X: 1, Y: 0}, 7)
+	g.SetXY(2, 1, 7)
+
+	if v, ok := g.At(grid.Point{X: 1, Y: 0}); !ok || v != 7 {
+		t.Errorf("At(1,0) = %d, %v, want 7, true", v, ok)
+	}
+	// Out of bounds reads give the Filler, which here is the int 0.
+	if v := g.Get(grid.Point{X: 9, Y: 9}); v != 0 {
+		t.Errorf("Get out of bounds = %d, want 0", v)
+	}
+	if n := g.Count(7); n != 2 {
+		t.Errorf("Count(7) = %d, want 2", n)
+	}
+	if got := g.FindAll(7); len(got) != 2 || got[0] != (grid.Point{X: 1, Y: 0}) {
+		t.Errorf("FindAll(7) = %v", got)
+	}
+	if n := g.Replace(7, 3); n != 2 || g.Count(3) != 2 {
+		t.Errorf("Replace(7,3) changed %d cells, Count(3) = %d", n, g.Count(3))
+	}
+	// Ints print as numbers, not as code points.
+	if got, want := g.String(), "030\n003\n"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
+}
+
+// A grid of structs: comparable, so == based lookups still work.
+func TestGridOfStructs(t *testing.T) {
+	type cell struct {
+		name string
+		cost int
+	}
+	empty := cell{}
+	wall := cell{name: "wall", cost: 99}
+
+	g := grid.New(2, 2, empty)
+	g.Set(grid.Point{X: 0, Y: 1}, wall)
+
+	if p, ok := g.Find(wall); !ok || p != (grid.Point{X: 0, Y: 1}) {
+		t.Errorf("Find(wall) = %v, %v, want (0,1), true", p, ok)
+	}
+	if n := g.CountFunc(func(c cell) bool { return c.cost > 10 }); n != 1 {
+		t.Errorf("CountFunc = %d, want 1", n)
+	}
+	if m := g.ToMap(empty); len(m) != 1 {
+		t.Errorf("ToMap kept %d cells, want 1", len(m))
+	}
+}
+
+// A grid of pointers, which is how a type that is not comparable gets stored.
+func TestGridOfPointers(t *testing.T) {
+	type payload struct{ tags []string } // slices make this uncomparable
+	a, b := &payload{tags: []string{"a"}}, &payload{}
+
+	g := grid.New[*payload](2, 1, nil)
+	g.SetXY(0, 0, a)
+	g.SetXY(1, 0, b)
+
+	if p, ok := g.Find(a); !ok || p != (grid.Point{X: 0, Y: 0}) {
+		t.Errorf("Find(a) = %v, %v, want (0,0), true", p, ok)
+	}
+	if g.Get(grid.Point{X: 5, Y: 5}) != nil {
+		t.Error("out of bounds read is not the nil Filler")
+	}
+}
+
+// ParseAs and Convert turn text into cells of another type.
+func TestParseAsAndConvert(t *testing.T) {
+	digits := grid.FromStringAs("123\n456\n", 0, func(r rune) int { return int(r - '0') })
+
+	if v := digits.Get(grid.Point{X: 2, Y: 1}); v != 6 {
+		t.Errorf("Get(2,1) = %d, want 6", v)
+	}
+	if got, want := digits.RowCells(0), []int{1, 2, 3}; len(got) != 3 || got[0] != want[0] || got[2] != want[2] {
+		t.Errorf("RowCells(0) = %v, want %v", got, want)
+	}
+
+	// Convert keeps the shape and changes the type.
+	doubled := grid.Convert(digits, func(n int) int { return n * 2 })
+	if v := doubled.Get(grid.Point{X: 2, Y: 1}); v != 12 {
+		t.Errorf("after Convert, Get(2,1) = %d, want 12", v)
+	}
+	flags := grid.Convert(digits, func(n int) bool { return n%2 == 0 })
+	if n := flags.Count(true); n != 3 {
+		t.Errorf("%d even digits, want 3", n)
+	}
+}
+
+// Render decides how a cell prints, whatever its type.
+func TestGridRender(t *testing.T) {
+	g := grid.New(2, 1, 0)
+	g.SetXY(1, 0, 1)
+	g.Render = func(n int) string {
+		if n == 0 {
+			return "."
+		}
+		return "#"
+	}
+
+	if got, want := g.String(), ".#\n"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
+	if got, want := g.Row(0), ".#"; got != want {
+		t.Errorf("Row(0) = %q, want %q", got, want)
+	}
+	// Clone and SubGrid carry the renderer over.
+	if got := g.Clone().String(); got != ".#\n" {
+		t.Errorf("Clone().String() = %q", got)
+	}
+}
+
+// Rune grids are unchanged: Row and String still read as the original text.
+func TestRuneGridStillPrintsAsText(t *testing.T) {
+	var g *grid.Runes = grid.FromString("ab\ncd\n", '.')
+
+	if got, want := g.String(), "ab\ncd\n"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
+	if got, want := g.Row(1), "cd"; got != want {
+		t.Errorf("Row(1) = %q, want %q", got, want)
+	}
+	if got, want := g.Column(0), "ac"; got != want {
+		t.Errorf("Column(0) = %q, want %q", got, want)
+	}
+}
+
+// --- resizing ---------------------------------------------------------------
+
+// Growing keeps what was there and fills the new cells with the Filler.
+func TestResizeGrows(t *testing.T) {
+	g := grid.FromString("ab\ncd\n", '.')
+	g.Resize(4, 3)
+
+	if g.Width() != 4 || g.Height() != 3 {
+		t.Fatalf("size = %dx%d, want 4x3", g.Width(), g.Height())
+	}
+	if got, want := g.String(), "ab..\ncd..\n....\n"; got != want {
+		t.Errorf("after growing =\n%qwant\n%q", got, want)
+	}
+}
+
+// Shrinking drops the rows and columns that fall outside, keeping the
+// top-left corner.
+func TestResizeShrinks(t *testing.T) {
+	g := grid.FromString("abc\ndef\nghi\n", '.')
+	g.Resize(2, 2)
+
+	if got, want := g.String(), "ab\nde\n"; got != want {
+		t.Errorf("after shrinking =\n%qwant\n%q", got, want)
+	}
+	if p, ok := g.Find('i'); ok {
+		t.Errorf("dropped cell 'i' is still at %v", p)
+	}
+}
+
+// One dimension may grow while the other shrinks.
+func TestResizeBothWays(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+	g.Resize(2, 4)
+
+	if got, want := g.String(), "ab\nde\n..\n..\n"; got != want {
+		t.Errorf("= \n%qwant\n%q", got, want)
+	}
+}
+
+// New cells take the Filler, whatever the cell type.
+func TestResizeUsesTheFiller(t *testing.T) {
+	g := grid.New(1, 1, 7)
+	g.Resize(2, 2)
+
+	if n := g.Count(7); n != 4 {
+		t.Errorf("Count(7) = %d, want 4: new cells should hold the Filler", n)
+	}
+}
+
+func TestResizeEdges(t *testing.T) {
+	// Resizing to the same size changes nothing.
+	g := grid.FromString("ab\ncd\n", '.')
+	g.Resize(2, 2)
+	if got := g.String(); got != "ab\ncd\n" {
+		t.Errorf("resize to the same size gave %q", got)
+	}
+
+	// Down to nothing, and back out again from empty.
+	g.Resize(0, 0)
+	if g.Width() != 0 || g.Height() != 0 || g.String() != "" {
+		t.Errorf("empty grid = %dx%d %q", g.Width(), g.Height(), g.String())
+	}
+	g.Resize(2, 1)
+	if got := g.String(); got != "..\n" {
+		t.Errorf("regrown from empty = %q, want %q", got, "..\n")
+	}
+
+	// A negative size is refused rather than silently clamped.
+	defer func() {
+		if recover() == nil {
+			t.Error("Resize(-1, 2) did not panic")
+		}
+	}()
+	g.Resize(-1, 2)
+}
+
+// Resized leaves the original alone.
+func TestResized(t *testing.T) {
+	g := grid.FromString("ab\ncd\n", '.')
+	out := g.Resized(3, 2)
+
+	if got, want := out.String(), "ab.\ncd.\n"; got != want {
+		t.Errorf("Resized = %q, want %q", got, want)
+	}
+	if got := g.String(); got != "ab\ncd\n" {
+		t.Errorf("the original changed to %q", got)
+	}
+}

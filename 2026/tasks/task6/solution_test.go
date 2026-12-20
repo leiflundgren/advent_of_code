@@ -7,16 +7,21 @@ import (
 )
 
 // sample is the small input from the puzzle description.
-const sample = ``
+const sample = `7-8
+6-9,8
+1-4,6
+5-7,6,2
+9-2,4
+3-1
+8-3
+`
 
 func TestSolveFirstSample(t *testing.T) {
-	t.Skip("task 6 part 1 not implemented yet")
-
 	got, err := SolveFirst(stream.FromString(sample))
 	if err != nil {
 		t.Fatalf("SolveFirst: %v", err)
 	}
-	if want := 0; got != want {
+	if want := 6; got != want {
 		t.Errorf("SolveFirst(sample) = %d, want %d", got, want)
 	}
 }

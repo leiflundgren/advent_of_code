@@ -99,8 +99,11 @@ and the CLI feeds it the real file — same code path.
 
 ## 2D maps
 
+`Grid[T]` holds any comparable cell type. Text parsing still gives you runes,
+so the calls below are unchanged; `grid.Runes` is the alias for `Grid[rune]`.
+
 ```go
-g, err := grid.ParseDots(src)       // '.' pads short rows
+g, err := grid.ParseDots(src)       // '.' pads short rows -> *grid.Runes
 g := grid.FromString("xyz\n...\n", '.')
 
 g.Width(); g.Height()
@@ -114,6 +117,8 @@ g.Neighbours(p, grid.Orthogonal)    // or grid.AllDirections for 8-way
 g.Ray(p, grid.East, func(p grid.Point, r rune) bool { return true })
 g.Each(func(p grid.Point, r rune) error { return nil })
 
+g.Resize(w, h)                      // in place, anchored top-left
+g2 := g.Resized(w, h)               // same, as a copy
 g.Replace('x', 'o')
 g.Map(func(p grid.Point, r rune) rune { return r })
 g2 := g.Clone()
@@ -123,6 +128,23 @@ fmt.Print(g)                        // or g.Print(os.Stdout), g.Lines()
 ```
 
 `grid.Point` is comparable, so it works directly as a map key or set member.
+
+Cells need not be runes:
+
+```go
+g := grid.New(w, h, 0)                   // *grid.Grid[int], Filler 0
+g := grid.New[*Node](w, h, nil)          // cells are pointers
+digits := grid.FromStringAs(s, 0, func(r rune) int { return int(r - '0') })
+heights, err := grid.ParseAs(src, 0, func(r rune) int { return int(r - '0') })
+flags := grid.Convert(digits, func(n int) bool { return n%2 == 0 })
+
+g.RowCells(0); g.ColumnCells(0)     // the values; Row/Column render as text
+g.FindFunc(pred); g.CountFunc(pred) // when == is not the test you want
+g.Render = func(n int) string { ... } // how String and Row print a cell
+```
+
+`T` must be comparable because `Find`, `Count`, `Replace`, `ToMap` and
+`CountIn` compare cells with `==`. Store pointers to anything that is not.
 
 ## Adding a solution
 

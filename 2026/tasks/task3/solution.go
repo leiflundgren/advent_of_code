@@ -19,7 +19,7 @@ func init() {
 // ErrNotImplemented is returned until this task is solved.
 var ErrNotImplemented = errors.New("not implemented yet")
 
-func LoadInput(src stream.Source) (*grid.Grid, error) {
+func LoadInput(src stream.Source) (*grid.Runes, error) {
 	return grid.ParseDots(src)
 }
 
@@ -46,7 +46,7 @@ func SolveSecond(src stream.Source) (int, error) {
 	return len(result), nil
 }
 
-func FindSquareStartAt(g *grid.Grid, nw grid.Point) []grid.Rectangle {
+func FindSquareStartAt(g *grid.Runes, nw grid.Point) []grid.Rectangle {
 	var result []grid.Rectangle = make([]grid.Rectangle, 0, 4)
 	if g.Get(nw) == TREE {
 		se := nw.Add(grid.Point{X: 1, Y: 1})
@@ -66,7 +66,7 @@ func FindSquareStartAt(g *grid.Grid, nw grid.Point) []grid.Rectangle {
 	return result
 }
 
-func FindAllSquares(g *grid.Grid) []grid.Rectangle {
+func FindAllSquares(g *grid.Runes) []grid.Rectangle {
 	var result []grid.Rectangle = make([]grid.Rectangle, 0, 4)
 	for y := 0; y < g.Height(); y++ {
 		for x := 0; x < g.Width(); x++ {
@@ -95,7 +95,7 @@ func GetAllVectors_SE(p grid.Point, dist int) []grid.Point {
 	return result
 }
 
-func IsAllTrees(g *grid.Grid, points []grid.Point) bool {
+func IsAllTrees(g *grid.Runes, points []grid.Point) bool {
 	for _, p := range points {
 		t, found := g.At(p)
 		if !found || t != TREE {
@@ -104,7 +104,7 @@ func IsAllTrees(g *grid.Grid, points []grid.Point) bool {
 	}
 	return true
 }
-func FindAllAngledSquares(g *grid.Grid) []grid.Rectangle {
+func FindAllAngledSquares(g *grid.Runes) []grid.Rectangle {
 	var result []grid.Rectangle = make([]grid.Rectangle, 0, 4)
 	for y := 0; y < g.Height(); y++ {
 		for x := 0; x < g.Width(); x++ {
@@ -116,7 +116,7 @@ func FindAllAngledSquares(g *grid.Grid) []grid.Rectangle {
 	return result
 }
 
-func CheckFoundAndTrees(g *grid.Grid, points []grid.Point) (bool, bool) {
+func CheckFoundAndTrees(g *grid.Runes, points []grid.Point) (bool, bool) {
 	all_found := true
 	all_trees := true
 
@@ -128,7 +128,7 @@ func CheckFoundAndTrees(g *grid.Grid, points []grid.Point) (bool, bool) {
 	return all_found, all_trees
 }
 
-func FindAllAngledSquares_StartingAt(g *grid.Grid, nw grid.Point) []grid.Rectangle {
+func FindAllAngledSquares_StartingAt(g *grid.Runes, nw grid.Point) []grid.Rectangle {
 	var result []grid.Rectangle = make([]grid.Rectangle, 0, 4)
 
 	if g.Get(nw) != TREE {

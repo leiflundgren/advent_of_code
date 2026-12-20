@@ -52,3 +52,11 @@ func LCM(a, b int) int {
 	}
 	return Abs(a/GCD(a, b)) * Abs(b)
 }
+
+func MaxInt(a, b int) int {
+	if a > b {
+		return a
+	} else {
+		return b
+	}
+}
