@@ -5,19 +5,19 @@ import (
 	"testing"
 )
 
-// names is what a list of nodes is checked against, since the names are what
-// a failing test needs to show.
-func names(nodes []*Node) []string {
-	out := make([]string, len(nodes))
+// ids is what a list of nodes is checked against, since the ids are what a
+// failing test needs to show.
+func ids(nodes []*Node) []int {
+	out := make([]int, len(nodes))
 	for i, n := range nodes {
-		out[i] = n.Name()
+		out[i] = n.ID()
 	}
 	return out
 }
 
 // The whole point of the type: one call connects both ends.
 func TestConnectIsTwoWay(t *testing.T) {
-	a, b := NewNode("a"), NewNode("b")
+	a, b := NewNode(1), NewNode(2)
 
 	if !a.Connect(b) {
 		t.Fatal("Connect says nothing was connected")
@@ -33,7 +33,7 @@ func TestConnectIsTwoWay(t *testing.T) {
 // A connection that is already there is not made twice, and does not show up
 // twice in either node's neighbours.
 func TestConnectTwiceChangesNothing(t *testing.T) {
-	a, b := NewNode("a"), NewNode("b")
+	a, b := NewNode(1), NewNode(2)
 	a.Connect(b)
 
 	if a.Connect(b) {
@@ -49,7 +49,7 @@ func TestConnectTwiceChangesNothing(t *testing.T) {
 
 // Nothing to connect to is not a reason to panic.
 func TestConnectRefusesItselfAndNil(t *testing.T) {
-	a := NewNode("a")
+	a := NewNode(1)
 
 	if a.Connect(a) {
 		t.Error("a node connected to itself")
@@ -63,13 +63,13 @@ func TestConnectRefusesItselfAndNil(t *testing.T) {
 }
 
 func TestConnectAll(t *testing.T) {
-	hub := NewNode("hub")
-	a, b, c := NewNode("a"), NewNode("b"), NewNode("c")
+	hub := NewNode(0)
+	a, b, c := NewNode(1), NewNode(2), NewNode(3)
 
 	if made := hub.ConnectAll(a, b, c, a, nil, hub); made != 3 {
 		t.Errorf("ConnectAll made %d connections, want 3", made)
 	}
-	if got, want := names(hub.Neighbours()), []string{"a", "b", "c"}; !slices.Equal(got, want) {
+	if got, want := ids(hub.Neighbours()), []int{1, 2, 3}; !slices.Equal(got, want) {
 		t.Errorf("neighbours = %v, want %v", got, want)
 	}
 	if !c.ConnectedTo(hub) {
@@ -79,7 +79,7 @@ func TestConnectAll(t *testing.T) {
 
 // Breaking a connection breaks it at both ends too.
 func TestDisconnectIsTwoWay(t *testing.T) {
-	a, b, c := NewNode("a"), NewNode("b"), NewNode("c")
+	a, b, c := NewNode(1), NewNode(2), NewNode(3)
 	a.ConnectAll(b, c)
 
 	if !a.Disconnect(b) {
@@ -89,7 +89,7 @@ func TestDisconnectIsTwoWay(t *testing.T) {
 		t.Error("the connection survived at one end")
 	}
 	// Only that one connection went.
-	if got, want := names(a.Neighbours()), []string{"c"}; !slices.Equal(got, want) {
+	if got, want := ids(a.Neighbours()), []int{3}; !slices.Equal(got, want) {
 		t.Errorf("a's neighbours = %v, want %v", got, want)
 	}
 
@@ -102,8 +102,8 @@ func TestDisconnectIsTwoWay(t *testing.T) {
 }
 
 func TestIsolate(t *testing.T) {
-	hub := NewNode("hub")
-	a, b := NewNode("a"), NewNode("b")
+	hub := NewNode(0)
+	a, b := NewNode(1), NewNode(2)
 	hub.ConnectAll(a, b)
 	a.Connect(b) // a and b stay joined to each other
 
@@ -123,30 +123,30 @@ func TestIsolate(t *testing.T) {
 
 // Neighbours is a copy, in the order the connections were made.
 func TestNeighboursIsACopy(t *testing.T) {
-	a := NewNode("a")
-	b, c := NewNode("b"), NewNode("c")
+	a := NewNode(1)
+	b, c := NewNode(2), NewNode(3)
 	a.ConnectAll(c, b)
 
 	got := a.Neighbours()
-	if want := []string{"c", "b"}; !slices.Equal(names(got), want) {
-		t.Errorf("neighbours = %v, want %v", names(got), want)
+	if want := []int{3, 2}; !slices.Equal(ids(got), want) {
+		t.Errorf("neighbours = %v, want %v", ids(got), want)
 	}
 
-	got[0] = NewNode("z")
-	if a.Neighbours()[0].Name() != "c" {
+	got[0] = NewNode(99)
+	if a.Neighbours()[0].ID() != 3 {
 		t.Error("changing the returned slice changed the graph")
 	}
 }
 
 // A small graph used by the walking tests:
 //
-//	a - b - d
+//	1 - 2 - 4
 //	|       |
-//	c -------
+//	3 -------
 //
-//	e (on its own)
+//	5 (on its own)
 func chainGraph() (a, b, c, d, e *Node) {
-	a, b, c, d, e = NewNode("a"), NewNode("b"), NewNode("c"), NewNode("d"), NewNode("e")
+	a, b, c, d, e = NewNode(1), NewNode(2), NewNode(3), NewNode(4), NewNode(5)
 	a.ConnectAll(b, c)
 	b.Connect(d)
 	c.Connect(d)
@@ -156,15 +156,15 @@ func chainGraph() (a, b, c, d, e *Node) {
 func TestWalkVisitsNearestFirstAndOnlyOnce(t *testing.T) {
 	a, _, _, _, _ := chainGraph()
 
-	var visited []string
+	var visited []int
 	var depths []int
 	a.Walk(func(n *Node, depth int) bool {
-		visited = append(visited, n.Name())
+		visited = append(visited, n.ID())
 		depths = append(depths, depth)
 		return true
 	})
 
-	if want := []string{"a", "b", "c", "d"}; !slices.Equal(visited, want) {
+	if want := []int{1, 2, 3, 4}; !slices.Equal(visited, want) {
 		t.Errorf("walk visited %v, want %v", visited, want)
 	}
 	// d is reachable two ways but is visited once, at distance 2.
@@ -176,13 +176,13 @@ func TestWalkVisitsNearestFirstAndOnlyOnce(t *testing.T) {
 func TestWalkStopsWhenVisitSaysSo(t *testing.T) {
 	a, _, _, _, _ := chainGraph()
 
-	var visited []string
+	var visited []int
 	a.Walk(func(n *Node, _ int) bool {
-		visited = append(visited, n.Name())
-		return n.Name() != "b"
+		visited = append(visited, n.ID())
+		return n.ID() != 2
 	})
 
-	if want := []string{"a", "b"}; !slices.Equal(visited, want) {
+	if want := []int{1, 2}; !slices.Equal(visited, want) {
 		t.Errorf("walk visited %v, want %v", visited, want)
 	}
 }
@@ -190,11 +190,11 @@ func TestWalkStopsWhenVisitSaysSo(t *testing.T) {
 func TestReachable(t *testing.T) {
 	a, _, _, _, e := chainGraph()
 
-	if got, want := names(a.Reachable()), []string{"a", "b", "c", "d"}; !slices.Equal(got, want) {
+	if got, want := ids(a.Reachable()), []int{1, 2, 3, 4}; !slices.Equal(got, want) {
 		t.Errorf("a reaches %v, want %v", got, want)
 	}
 	// A node on its own reaches itself and nothing else.
-	if got, want := names(e.Reachable()), []string{"e"}; !slices.Equal(got, want) {
+	if got, want := ids(e.Reachable()), []int{5}; !slices.Equal(got, want) {
 		t.Errorf("e reaches %v, want %v", got, want)
 	}
 }
@@ -220,23 +220,23 @@ func TestDistance(t *testing.T) {
 	}
 }
 
-// Connections are what matters, not names: two nodes may share a name without
+// Connections are what matters, not ids: two nodes may share an id without
 // being the same node.
-func TestNamesNeedNotBeUnique(t *testing.T) {
-	a1, a2 := NewNode("a"), NewNode("a")
-	b := NewNode("b")
+func TestIDsNeedNotBeUnique(t *testing.T) {
+	a1, a2 := NewNode(1), NewNode(1)
+	b := NewNode(2)
 	b.Connect(a1)
 
 	if !b.ConnectedTo(a1) {
 		t.Error("b is not connected to the node it was connected to")
 	}
 	if b.ConnectedTo(a2) {
-		t.Error("b counts a same-named node as connected")
+		t.Error("b counts a node with the same id as connected")
 	}
 }
 
 func TestString(t *testing.T) {
-	if got := NewNode("abc").String(); got != "abc" {
-		t.Errorf("String = %q, want \"abc\"", got)
+	if got := NewNode(123).String(); got != "123" {
+		t.Errorf("String = %q, want \"123\"", got)
 	}
 }

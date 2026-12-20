@@ -1,8 +1,11 @@
 package task6
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
-// Node is one point in a graph, known by its name and by the nodes it is
+// Node is one point in a graph, known by its id and by the nodes it is
 // connected to.
 //
 // Connections are always two-way: connecting a to b connects b to a, and
@@ -11,19 +14,19 @@ import "slices"
 //
 // The zero Node is not usable; make one with NewNode.
 type Node struct {
-	name  string
+	id    int
 	data  any
 	links []*Node // in the order they were made, so walks are repeatable
 }
 
-// NewNode returns a node called name, connected to nothing.
-func NewNode(name string) *Node {
-	return &Node{name: name}
+// NewNode returns a node with the given id, connected to nothing.
+func NewNode(id int) *Node {
+	return &Node{id: id}
 }
 
-// Name is what the node is called. Names are not required to be unique: it is
-// the node itself, not its name, that connections are made to.
-func (n *Node) Name() string { return n.name }
+// ID is what the node is called. Ids are not required to be unique: it is the
+// node itself, not its id, that connections are made to.
+func (n *Node) ID() int { return n.id }
 
 // Connect joins n and other so that each is a neighbour of the other.
 //
@@ -31,12 +34,19 @@ func (n *Node) Name() string { return n.name }
 // to nil, or to a node it already reaches directly does nothing and returns
 // false.
 func (n *Node) Connect(other *Node) bool {
-	if other == nil || other == n || n.ConnectedTo(other) {
+	if other == nil || other == n {
 		return false
 	}
-	n.links = append(n.links, other)
-	other.links = append(other.links, n)
-	return true
+	res := false
+	if !n.ConnectedTo(other) {
+		n.links = append(n.links, other)
+		res = true
+	}
+	if !other.ConnectedTo(n) {
+		other.links = append(other.links, n)
+		res = true
+	}
+	return res
 }
 
 // ConnectAll connects n to each of others, skipping the ones it cannot. It
@@ -137,8 +147,8 @@ func (n *Node) Distance(to *Node) int {
 	return d
 }
 
-// String is the node's name, so a node prints readably.
-func (n *Node) String() string { return n.name }
+// String is the node's id, so a node prints readably.
+func (n *Node) String() string { return strconv.Itoa(n.id) }
 
 // remove drops the first occurrence of target from nodes, keeping the order
 // of the rest.

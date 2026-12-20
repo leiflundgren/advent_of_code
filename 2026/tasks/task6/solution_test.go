@@ -6,6 +6,18 @@ import (
 	"aoc2026/internal/stream"
 )
 
+// 4--9--2
+// |  |  |
+// 1--6--5
+// |  |  |
+// 3--8--7
+
+// 4--1--3
+// |  |  |
+// 9--6--8
+// |  |  |
+// 2--5--7
+
 // sample is the small input from the puzzle description.
 const sample = `7-8
 6-9,8
