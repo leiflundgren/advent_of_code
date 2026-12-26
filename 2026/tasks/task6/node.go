@@ -3,6 +3,8 @@ package task6
 import (
 	"slices"
 	"strconv"
+
+	"aoc2026/internal/grid"
 )
 
 // Node is one point in a graph, known by its id and by the nodes it is
@@ -14,8 +16,12 @@ import (
 //
 // The zero Node is not usable; make one with NewNode.
 type Node struct {
-	id    int
-	data  any
+	id int
+
+	// Where the node sits once it has been placed on a grid, and nil until
+	// then. A pointer rather than a value because Point{0,0} is itself a
+	// real position and so cannot stand for "nowhere".
+	pos   *grid.Point
 	links []*Node // in the order they were made, so walks are repeatable
 }
 
@@ -23,6 +29,25 @@ type Node struct {
 func NewNode(id int) *Node {
 	return &Node{id: id}
 }
+
+// Place records where the node sits on the grid. It keeps a copy, so a later
+// change to p does not move the node.
+func (n *Node) Place(p grid.Point) { n.pos = &p }
+
+// Pos is where the node was placed, and false if it has not been placed yet.
+// The point is returned by value: writing to it does not move the node.
+func (n *Node) Pos() (grid.Point, bool) {
+	if n.pos == nil {
+		return grid.Point{}, false
+	}
+	return *n.pos, true
+}
+
+// Placed reports whether the node has a position.
+func (n *Node) Placed() bool { return n.pos != nil }
+
+// Unplace forgets the node's position, as if it had never been placed.
+func (n *Node) Unplace() { n.pos = nil }
 
 // ID is what the node is called. Ids are not required to be unique: it is the
 // node itself, not its id, that connections are made to.

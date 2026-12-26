@@ -1,6 +1,7 @@
 package grid_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -892,5 +893,333 @@ func TestValuesOtherTypes(t *testing.T) {
 
 	if got := grid.New(0, 0, 0).Values(); got != nil {
 		t.Errorf("Values of an empty grid = %v, want nil", got)
+	}
+}
+
+// --- moving -----------------------------------------------------------------
+
+// Everything shifts by d; what falls off an edge is gone, and what it leaves
+// behind is the Filler.
+func TestMove(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+
+	cases := []struct {
+		d    grid.Point
+		want string
+	}{
+		{grid.Point{X: 0, Y: 0}, "abc\ndef\n"},
+		{grid.East, ".ab\n.de\n"},
+		{grid.West, "bc.\nef.\n"},
+		{grid.South, "...\nabc\n"},
+		{grid.North, "def\n...\n"},
+		{grid.Point{X: 1, Y: 1}, "...\n.ab\n"},
+		{grid.Point{X: -1, Y: -1}, "ef.\n...\n"},
+		// Further than the grid is wide or tall: nothing is left.
+		{grid.Point{X: 9, Y: 0}, "...\n...\n"},
+		{grid.Point{X: 0, Y: -5}, "...\n...\n"},
+	}
+
+	for _, c := range cases {
+		if got := g.Move(c.d).String(); got != c.want {
+			t.Errorf("Move(%v) =\n%qwant\n%q", c.d, got, c.want)
+		}
+	}
+}
+
+// The value at p really does end up at p.Add(d).
+func TestMoveTakesEachCellToItsNewPoint(t *testing.T) {
+	g := grid.FromString("abcd\nefgh\nijkl\n", '.')
+	d := grid.Point{X: 1, Y: -1}
+	out := g.Move(d)
+
+	_ = g.Each(func(p grid.Point, v rune) error {
+		q := p.Add(d)
+		if !out.In(q) {
+			return nil // pushed off the edge
+		}
+		if got := out.Get(q); got != v {
+			t.Errorf("%v held %q, after Move(%v) %v holds %q", p, v, d, q, got)
+		}
+		return nil
+	})
+}
+
+// Move returns a new grid; the original is untouched, and the size is kept.
+func TestMoveLeavesTheOriginalAlone(t *testing.T) {
+	g := grid.FromString("ab\ncd\n", '.')
+	out := g.Move(grid.East)
+
+	if got := g.String(); got != "ab\ncd\n" {
+		t.Errorf("the original changed to %q", got)
+	}
+	if out.Width() != g.Width() || out.Height() != g.Height() {
+		t.Errorf("moved grid is %dx%d, want %dx%d",
+			out.Width(), out.Height(), g.Width(), g.Height())
+	}
+	out.Set(grid.Point{X: 0, Y: 0}, 'z')
+	if g.Get(grid.Point{X: 0, Y: 0}) != 'a' {
+		t.Error("the two grids share storage")
+	}
+}
+
+// Cells of any type move, vacated ones take that type's Filler, and the
+// renderer carries over.
+func TestMoveOtherTypes(t *testing.T) {
+	g := grid.New(3, 1, 0)
+	g.SetXY(0, 0, 5)
+	g.Render = func(n int) string { return fmt.Sprintf("[%d]", n) }
+
+	out := g.MoveXY(1, 0)
+	if v := out.GetXY(1, 0); v != 5 {
+		t.Errorf("GetXY(1,0) = %d, want 5", v)
+	}
+	if v := out.GetXY(0, 0); v != 0 {
+		t.Errorf("vacated cell = %d, want the Filler 0", v)
+	}
+	if got, want := out.String(), "[0][5][0]\n"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
+	}
+}
+
+// --- flipping ---------------------------------------------------------------
+
+func TestFlipAlongTheVerticalAxis(t *testing.T) {
+	g := grid.FromString("abc\ndef\nghi\n", '.')
+
+	if got, want := g.Flip(grid.North).String(), "ghi\ndef\nabc\n"; got != want {
+		t.Errorf("Flip(North) =\n%qwant\n%q", got, want)
+	}
+	// Rows reverse; the order within a row does not.
+	if got, want := grid.FromString("ab\ncd\n", '.').Flip(grid.North).String(), "cd\nab\n"; got != want {
+		t.Errorf("Flip(North) =\n%qwant\n%q", got, want)
+	}
+}
+
+func TestFlipAlongTheHorizontalAxis(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+
+	if got, want := g.Flip(grid.East).String(), "cba\nfed\n"; got != want {
+		t.Errorf("Flip(East) =\n%qwant\n%q", got, want)
+	}
+}
+
+// The value at (x,y) really does land where the doc says.
+func TestFlipsMoveEachCell(t *testing.T) {
+	g := grid.FromString("abcd\nefgh\nijkl\n", '.') // 4x3, not square
+
+	v := g.Flip(grid.North)
+	h := g.Flip(grid.East)
+	if v.Width() != g.Width() || v.Height() != g.Height() {
+		t.Fatalf("Flip changed the size to %dx%d", v.Width(), v.Height())
+	}
+
+	_ = g.Each(func(p grid.Point, want rune) error {
+		if got := v.Get(grid.Point{X: p.X, Y: g.Height() - 1 - p.Y}); got != want {
+			t.Errorf("Flip(North): %v holds %q, want %q", p, got, want)
+		}
+		if got := h.Get(grid.Point{X: g.Width() - 1 - p.X, Y: p.Y}); got != want {
+			t.Errorf("Flip(East): %v holds %q, want %q", p, got, want)
+		}
+		return nil
+	})
+}
+
+// The sign of the direction makes no difference: a mirror has no direction.
+func TestFlipIgnoresTheSignOfTheAxis(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+
+	if n, s := g.Flip(grid.North).String(), g.Flip(grid.South).String(); n != s {
+		t.Errorf("Flip(North) = %q but Flip(South) = %q", n, s)
+	}
+	if e, w := g.Flip(grid.East).String(), g.Flip(grid.West).String(); e != w {
+		t.Errorf("Flip(East) = %q but Flip(West) = %q", e, w)
+	}
+	// Scale does not matter either.
+	if got, want := g.Flip(grid.Point{X: 0, Y: -7}).String(), g.Flip(grid.North).String(); got != want {
+		t.Errorf("Flip({0,-7}) = %q, want %q", got, want)
+	}
+}
+
+// A diagonal flips both axes, which is a half turn; the zero Point flips
+// nothing.
+func TestFlipDiagonalAndZero(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+
+	for _, d := range grid.Diagonal {
+		got := g.Flip(d).String()
+		want := g.RotateClockwise().RotateClockwise().String()
+		if got != want {
+			t.Errorf("Flip(%v) = %q, want the half turn %q", d, got, want)
+		}
+	}
+	if got, want := g.Flip(grid.Point{}).String(), g.String(); got != want {
+		t.Errorf("Flip of nothing = %q, want %q", got, want)
+	}
+}
+
+// Flipping twice is the identity, and the original is never touched.
+func TestFlipsAreTheirOwnInverse(t *testing.T) {
+	const src = "abc\ndef\n"
+	g := grid.FromString(src, '.')
+
+	if got := g.Flip(grid.North).Flip(grid.North).String(); got != src {
+		t.Errorf("flipped vertically twice = %q, want %q", got, src)
+	}
+	if got := g.Flip(grid.East).Flip(grid.East).String(); got != src {
+		t.Errorf("flipped horizontally twice = %q, want %q", got, src)
+	}
+	if got := g.String(); got != src {
+		t.Errorf("the original changed to %q", got)
+	}
+}
+
+// A flip plus the four rotations gives all eight orientations of a square,
+// which is what a task searching for a fit needs.
+func TestFlipAndRotationsGiveEightOrientations(t *testing.T) {
+	g := grid.FromString("ab\ncd\n", '.')
+
+	seen := map[string]bool{}
+	for _, start := range []*grid.Runes{g, g.Flip(grid.North)} {
+		cur := start
+		for i := 0; i < 4; i++ {
+			seen[cur.String()] = true
+			cur = cur.RotateClockwise()
+		}
+	}
+	if len(seen) != 8 {
+		t.Errorf("%d distinct orientations, want 8: %v", len(seen), seen)
+	}
+}
+
+// --- rotating ---------------------------------------------------------------
+
+// A quarter turn clockwise: the top row becomes the right-hand column, and a
+// w x h grid becomes h x w.
+func TestRotateClockwise(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.') // 3 wide, 2 tall
+	r := g.RotateClockwise()
+
+	if r.Width() != 2 || r.Height() != 3 {
+		t.Fatalf("rotated size = %dx%d, want 2x3", r.Width(), r.Height())
+	}
+	if got, want := r.String(), "da\neb\nfc\n"; got != want {
+		t.Errorf("RotateClockwise =\n%qwant\n%q", got, want)
+	}
+}
+
+// Each cell lands where a clockwise turn puts it: (x,y) -> (h-1-y, x).
+func TestRotateClockwiseMovesEachCell(t *testing.T) {
+	g := grid.FromString("abcd\nefgh\nijkl\n", '.')
+	r := g.RotateClockwise()
+
+	_ = g.Each(func(p grid.Point, want rune) error {
+		q := grid.Point{X: g.Height() - 1 - p.Y, Y: p.X}
+		if got := r.Get(q); got != want {
+			t.Errorf("%v held %q; after the turn %v holds %q", p, want, q, got)
+		}
+		return nil
+	})
+	// The corners, spelled out: top-left goes to top-right, and the
+	// bottom-left corner becomes the new top-left.
+	if got := r.GetXY(r.Width()-1, 0); got != 'a' {
+		t.Errorf("top-right after the turn = %q, want 'a'", got)
+	}
+	if got := r.GetXY(0, 0); got != 'i' {
+		t.Errorf("top-left after the turn = %q, want 'i'", got)
+	}
+}
+
+// Four turns come back to where they started, and the original is untouched.
+func TestRotateClockwiseFourTimes(t *testing.T) {
+	const src = "abc\ndef\n"
+	g := grid.FromString(src, '.')
+
+	r := g.RotateClockwise().RotateClockwise().RotateClockwise().RotateClockwise()
+	if got := r.String(); got != src {
+		t.Errorf("four turns = %q, want %q", got, src)
+	}
+	if got := g.String(); got != src {
+		t.Errorf("the original changed to %q", got)
+	}
+	// Two turns is a half turn: both axes reversed.
+	if got, want := g.RotateClockwise().RotateClockwise().String(), "fed\ncba\n"; got != want {
+		t.Errorf("half turn = %q, want %q", got, want)
+	}
+}
+
+// A half turn is the two flips together, which ties the three apart.
+func TestRotateTwiceEqualsBothFlips(t *testing.T) {
+	g := grid.FromString("abcd\nefgh\nijkl\n", '.')
+
+	half := g.RotateClockwise().RotateClockwise().String()
+	flips := g.Flip(grid.North).Flip(grid.East).String()
+	if half != flips {
+		t.Errorf("half turn =\n%qboth flips =\n%q", half, flips)
+	}
+}
+
+// --- transposing ------------------------------------------------------------
+
+// Rows become columns, and the shape turns with them.
+func TestTranspose(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.') // 3 wide, 2 tall
+	tr := g.Transpose()
+
+	if tr.Width() != 2 || tr.Height() != 3 {
+		t.Fatalf("transposed size = %dx%d, want 2x3", tr.Width(), tr.Height())
+	}
+	if got, want := tr.String(), "ad\nbe\ncf\n"; got != want {
+		t.Errorf("Transpose =\n%qwant\n%q", got, want)
+	}
+}
+
+// Every cell lands at (y, x).
+func TestTransposeMovesEachCell(t *testing.T) {
+	g := grid.FromString("abcd\nefgh\nijkl\n", '.')
+	tr := g.Transpose()
+
+	_ = g.Each(func(p grid.Point, want rune) error {
+		q := grid.Point{X: p.Y, Y: p.X}
+		if got := tr.Get(q); got != want {
+			t.Errorf("%v held %q; transposed, %v holds %q", p, want, q, got)
+		}
+		return nil
+	})
+}
+
+// Transposing twice is the identity, and the original is untouched.
+func TestTransposeTwice(t *testing.T) {
+	const src = "abc\ndef\n"
+	g := grid.FromString(src, '.')
+
+	if got := g.Transpose().Transpose().String(); got != src {
+		t.Errorf("transposed twice = %q, want %q", got, src)
+	}
+	if got := g.String(); got != src {
+		t.Errorf("the original changed to %q", got)
+	}
+}
+
+// The diagonal mirror is not the half turn that Flip gives for a diagonal:
+// that is the whole reason Transpose exists.
+func TestTransposeIsNotADiagonalFlip(t *testing.T) {
+	g := grid.FromString("abc\ndef\n", '.')
+
+	if g.Transpose().String() == g.Flip(grid.Point{X: 1, Y: 1}).String() {
+		t.Error("Transpose and Flip({1,1}) agree; they should not")
+	}
+}
+
+// A quarter turn is a transpose plus a flip, each way round.
+func TestTransposeAndFlipMakeRotations(t *testing.T) {
+	g := grid.FromString("abcd\nefgh\nijkl\n", '.')
+
+	if got, want := g.Transpose().Flip(grid.East).String(), g.RotateClockwise().String(); got != want {
+		t.Errorf("Transpose+Flip(East) =\n%qwant the clockwise turn\n%q", got, want)
+	}
+	// The other order gives the anticlockwise turn: three turns clockwise.
+	ccw := g.RotateClockwise().RotateClockwise().RotateClockwise().String()
+	if got := g.Transpose().Flip(grid.North).String(); got != ccw {
+		t.Errorf("Transpose+Flip(North) =\n%qwant the anticlockwise turn\n%q", got, ccw)
 	}
 }

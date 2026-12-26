@@ -3,6 +3,7 @@ package task6
 import (
 	"testing"
 
+	"aoc2026/internal/grid"
 	"aoc2026/internal/stream"
 )
 
@@ -45,7 +46,10 @@ func TestSolveSecondSample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SolveSecond: %v", err)
 	}
-	if want := 0; got != want {
-		t.Errorf("SolveSecond(sample) = %d, want %d", got, want)
+	if got == nil {
+		t.Fatal("SolveSecond returned no point")
+	}
+	if want := (grid.Point{}); *got != want {
+		t.Errorf("SolveSecond(sample) = %v, want %v", *got, want)
 	}
 }

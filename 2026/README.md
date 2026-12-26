@@ -117,6 +117,12 @@ g.Neighbours(p, grid.Orthogonal)    // or grid.AllDirections for 8-way
 g.Ray(p, grid.East, func(p grid.Point, r rune) bool { return true })
 g.Each(func(p grid.Point, r rune) error { return nil })
 
+g2 := g.Move(grid.East)             // every cell shifted, same size
+g2 := g.MoveXY(-2, 1)
+g2 := g.RotateClockwise()
+g2 := g.Flip(grid.North)            // mirror along y: rows reversed
+g2 := g.Flip(grid.East)             // mirror along x: columns reversed
+g2 := g.Transpose()                 // mirror across the diagonal, w x h -> h x w
 g.Resize(w, h)                      // in place, anchored top-left
 g2 := g.Resized(w, h)               // same, as a copy
 g.Replace('x', 'o')

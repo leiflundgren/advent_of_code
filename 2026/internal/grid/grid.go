@@ -218,6 +218,16 @@ func (g *Grid[T]) In(p Point) bool {
 	return p.X >= 0 && p.Y >= 0 && p.X < g.w && p.Y < g.h
 }
 
+func (g *Grid[T]) FindAllIn(points []Point) []Point {
+	find := make([]Point, len(points))
+	for _, p := range points {
+		if g.In(p) {
+			find = append(find, p)
+		}
+	}
+	return find
+}
+
 // At returns the value at p, and false if p is out of bounds.
 func (g *Grid[T]) At(p Point) (T, bool) {
 	if !g.In(p) {
@@ -785,4 +795,103 @@ func abs(n int) int {
 		return -n
 	}
 	return n
+}
+
+// Move returns a copy of the grid with every cell shifted by d: the value at
+// p ends up at p.Add(d). The grid keeps its size, so cells pushed off an edge
+// are dropped and the cells they vacate hold the Filler.
+//
+//	g.Move(grid.East)        // everything one column to the right
+//	g.Move(grid.Point{X: -2, Y: 1})
+//
+// To move a rectangle rather than a grid, see Rectangle.Add.
+func (g *Grid[T]) Move(d Point) *Grid[T] {
+	out := New(g.w, g.h, g.Filler)
+	out.Render = g.Render
+
+	for y := 0; y < g.h; y++ {
+		ny := y + d.Y
+		if ny < 0 || ny >= g.h {
+			continue // this whole row lands outside the grid
+		}
+		for x := 0; x < g.w; x++ {
+			nx := x + d.X
+			if nx < 0 || nx >= g.w {
+				continue
+			}
+			out.cells[ny*g.w+nx] = g.cells[y*g.w+x]
+		}
+	}
+	return out
+}
+
+// MoveXY is Move for loose coordinates.
+func (g *Grid[T]) MoveXY(dx, dy int) *Grid[T] { return g.Move(Point{dx, dy}) }
+
+// Flip returns a copy of the grid mirrored along the axis that axis points
+// along. Only which components are non-zero matters, not their sign or size,
+// so North and South ask for the same flip:
+//
+//	g.Flip(grid.North)  // or South: rows reversed, (x,y) -> (x, h-1-y)
+//	g.Flip(grid.East)   // or West:  columns reversed, (x,y) -> (w-1-x, y)
+//
+// A diagonal flips both at once, which is the same as a half turn, and the
+// zero Point gives an unchanged copy. For the mirror across the diagonal
+// itself, which is a different thing, see Transpose.
+//
+//	ab   North    cd      ab   East    ba
+//	cd     ->     ab      cd    ->     dc
+func (g *Grid[T]) Flip(axis Point) *Grid[T] {
+	flipY := axis.Y != 0
+	flipX := axis.X != 0
+
+	out := New(g.w, g.h, g.Filler)
+	out.Render = g.Render
+	for y := 0; y < g.h; y++ {
+		ny := y
+		if flipY {
+			ny = g.h - 1 - y
+		}
+		for x := 0; x < g.w; x++ {
+			nx := x
+			if flipX {
+				nx = g.w - 1 - x
+			}
+			out.cells[ny*g.w+nx] = g.cells[y*g.w+x]
+		}
+	}
+	return out
+}
+
+// Transpose returns a copy of the grid mirrored across the main diagonal:
+// the value at (x, y) ends up at (y, x), so rows become columns and a w x h
+// grid comes back h x w.
+//
+//	abc      ad
+//	def  ->  be
+//	         cf
+//
+// It is the diagonal counterpart of Flip, which mirrors along an axis and
+// keeps the grid's shape. A quarter turn is the two together:
+// RotateClockwise is Transpose followed by Flip(East).
+func (g *Grid[T]) Transpose() *Grid[T] {
+	out := New(g.h, g.w, g.Filler)
+	out.Render = g.Render
+	for y := 0; y < g.h; y++ {
+		for x := 0; x < g.w; x++ {
+			out.cells[x*g.h+y] = g.cells[y*g.w+x]
+		}
+	}
+	return out
+}
+
+func (g *Grid[T]) RotateClockwise() *Grid[T] {
+	out := New(g.Height(), g.Width(), g.Filler)
+	out.Render = g.Render
+	for y := 0; y < g.Height(); y++ {
+		for x := 0; x < g.Width(); x++ {
+			out.SetXY(g.Height()-1-y, x, g.GetXY(x, y))
+		}
+	}
+	return out
 }
