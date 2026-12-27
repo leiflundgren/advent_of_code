@@ -317,62 +317,75 @@ func SolveSecond(src stream.Source) (*grid.Point, error) {
 		p3: 3,
 	}
 
-	g := s.grid.Clone()
-
-	for diagonal := 0; diagonal < 2; diagonal++ {
-		if diagonal == 1 {
-			g = g.Transpose()
+	// buildGraph laid the board down in whatever orientation its walk happened
+	// to take, anchored at (0,0) rather than at the board's real origin. So try
+	// each of the eight ways the grid can be laid down, and for each one slide
+	// it until the node the first target names sits where that target wants it.
+	// If the other two targets then line up as well, the layout is the right
+	// one.
+	//
+	// The rotating and mirroring is done on clones, so s.grid stays as it was.
+	// The sliding is kept as an offset vector rather than done with Move: Move
+	// keeps the grid's size and drops whatever falls off the edge, and these
+	// targets describe a board bigger than the grid, so an actual shift would
+	// throw nodes away.
+	for _, o := range orientations(s.grid) {
+		anchor, ok := locateNode(o.grid, target[p1])
+		if !ok {
+			continue // this layout has no node 1 at all
 		}
-		for flip := 0; flip < 3; flip++ {
-			if flip == 1 {
-				g = g.Flip(grid.North)
-			} else if flip == 2 {
-				g = g.Flip(grid.East)
+		offset := p1.Sub(anchor)
+
+		matched := true
+		for p, id := range target {
+			n, in := o.grid.At(p.Sub(offset))
+			if !in || n == nil || n.ID() != id {
+				matched = false
+				break
 			}
+		}
+		if !matched {
+			continue
+		}
 
-			actual := make(map[int]grid.Point, len(target))
-			for _, id := range target {
-				actual[id] = s.mapper[id]
-			}
+		pos, found := locateNode(o.grid, 2026)
+		if !found {
+			return nil, errors.New("no node with id 2026")
+		}
+		answer := pos.Add(offset)
+		fmt.Printf("matched %s, offset %v, node 2026 at %v\n", o.name, offset, answer)
+		return &answer, nil
+	}
 
-			offset := actual[1].Sub(p1)
+	return nil, errors.New("no orientation of the grid puts all three targets in place")
+}
 
-			for i := 0; i < 4; i++ {
-				all := true
+// orientation is one candidate layout of the grid, carrying the name of the
+// operations that produced it so a match can say which one worked.
+type orientation struct {
+	name string
+	grid *grid.Grid[*Node]
+}
 
-				for p, id := range target {
-					p_ := p.Add(offset)
-					if !s.grid.In(p_) {
-						fmt.Printf("target has a node at (%d,%d) when grid is only (%dx%d)\n", p_.X, p_.Y, s.grid.Width(), s.grid.Height())
-						all = false
-						break
-					}
-					v := s.grid.Get(p_).id
-					if id != v {
-						all = false
-						break
-					}
-				}
-				if all {
-					for _, n := range s.grid.Values() {
-						if n == nil {
-							continue // a cell nothing was placed in
-						}
-						if n.id == 2026 {
-							pos, ok := n.Pos()
-							if !ok {
-								return nil, fmt.Errorf("node 2026 is on the grid but has no position")
-							}
-							return &pos, nil
-						}
-					}
-					return nil, errors.New("no node with id 2026")
-				} else {
-					g = g.RotateClockwise()
-				}
+// orientations returns the eight ways a grid can be laid down: four rotations
+// of it, and four of its mirror image. Transpose supplies the mirror. Every
+// entry is a fresh grid, so g itself is never modified.
+func orientations(g *grid.Grid[*Node]) []orientation {
+	out := make([]orientation, 0, 8)
+	for _, start := range []orientation{{"as built", g.Clone()}, {"transposed", g.Transpose()}} {
+		cur := start
+		for turns := 0; turns < 4; turns++ {
+			out = append(out, cur)
+			cur = orientation{
+				name: fmt.Sprintf("%s, %d turns clockwise", start.name, turns+1),
+				grid: cur.grid.RotateClockwise(),
 			}
 		}
 	}
+	return out
+}
 
-	return nil, ErrNotImplemented
+// locateNode returns where the node with this id sits on the grid.
+func locateNode(g *grid.Grid[*Node], id int) (grid.Point, bool) {
+	return g.FindFunc(func(n *Node) bool { return n != nil && n.ID() == id })
 }
